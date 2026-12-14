@@ -7,6 +7,10 @@ edition = "2021"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+tauri-plugin-store = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-clipboard-manager = "2"
 tauri = { version = "2", features = [] }
 
 [features]

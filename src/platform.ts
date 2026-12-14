@@ -1,0 +1,69 @@
+import { invoke, isTauri } from '@tauri-apps/api/core'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { LazyStore } from '@tauri-apps/plugin-store'
+import { register, unregister } from '@tauri-apps/plugin-global-shortcut'
+import { readText, writeText } from '@tauri-apps/plugin-clipboard-manager'
+import { findTool } from './registry'
+
+export const desktop = isTauri()
+export const mod = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'
+export const defaults = {
+  theme: 'dark', collapsed: false, stacked: false, ratio: 50,
+  favorites: [] as string[], recent: [] as string[],
+  fontSize: 14, wrap: true, numbers: true, global: false,
+  plain: [] as string[], sampleDismissed: false,
+}
+export type Preferences = typeof defaults
+const store = desktop ? new LazyStore('preferences.json', { autoSave: false }) : null
+const key = 'toolbox.preferences'
+export async function readPreferences(): Promise<Preferences> {
+  const raw = store ? await store.get(key) : JSON.parse(localStorage.getItem(key) ?? 'null')
+  const prefs = { ...defaults }
+  if (!raw || typeof raw !== 'object') return prefs
+  for (const [name, value] of Object.entries(defaults)) {
+    const saved = raw[name]
+    if (Array.isArray(value)) {
+      if (Array.isArray(saved)) Object.assign(prefs, { [name]: saved.filter(id => findTool(id)) })
+    } else if (typeof saved === typeof value) Object.assign(prefs, { [name]: saved })
+  }
+  if (!['dark', 'light', 'system'].includes(prefs.theme)) prefs.theme = defaults.theme
+  if (![12, 13, 14, 15, 16, 18].includes(prefs.fontSize)) prefs.fontSize = 14
+  prefs.ratio = Math.min(75, Math.max(25, prefs.ratio))
+  return prefs
+}
+
+let pending = Promise.resolve()
+export function savePreferences(prefs: Preferences) {
+  pending = pending.catch(() => {}).then(async () => {
+    if (store) {
+      await store.set(key, prefs)
+      await store.save()
+    } else localStorage.setItem(key, JSON.stringify(prefs))
+  })
+  return pending
+}
+
+export const paste = () => desktop ? readText() : navigator.clipboard.readText()
+export const copy = (text: string) => desktop ? writeText(text) : navigator.clipboard.writeText(text)
+export async function exportText(text: string) {
+  if (desktop) return invoke<boolean>('export_text', { text })
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
+  link.download = 'output.txt'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  return true
+}
+
+const shortcut = 'CommandOrControl+Shift+K'
+export async function setGlobal(active: boolean, show: () => void) {
+  if (!active) return unregister(shortcut)
+  await register(shortcut, async event => {
+    if (event.state !== 'Pressed') return
+    const win = getCurrentWindow()
+    await win.show()
+    await win.unminimize()
+    await win.setFocus()
+    show()
+  })
+}

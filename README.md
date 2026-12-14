@@ -1,12 +1,32 @@
 # Offline Developer Toolbox
 
-This scaffold verifies the desktop environment. **Check interface** toggles a local status message. **Reset** returns to the initial state. Toolbox features await approval.
+Phase 1 ships the application shell and a text workspace. Type, paste or import UTF-8 text, then choose **Send to output** to copy the input unchanged into the read-only panel. Copy or export the result explicitly. Markdown highlighting changes only the display. Upcoming categories are disabled.
 
-## Local setup
+## Using the workspace
 
-Use Node.js 24, pnpm 11.25.0 and stable Rust via rustup. On Windows x64 install the MSVC C++ build tools, Windows SDK and WebView2. On Apple Silicon install Xcode Command Line Tools and the native ARM64 Rust toolchain. See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+- Search tools and aliases from the sidebar. Star the workspace to pin it under Favorites. Recent lists the last eight opened tools.
+- Drag the divider or focus it and use the arrow keys. Double-click to center it. Expand either panel and press Escape to restore both. Narrow windows stack panels automatically.
+- Choose dark, light or system appearance under Settings. Font size, wrapping, line numbers and layout are shared. Syntax mode is stored per tool.
+- Import accepts UTF-8 text files up to 2 MiB. Import and the Paste button replace the input. Standard keyboard paste inserts at the cursor. Output is a snapshot until you send again. Reset clears both panels.
 
-Run from the repository root.
+| Action | Windows / Linux | macOS |
+| --- | --- | --- |
+| Commands | Ctrl+K | ⌘K |
+| Find a tool | Ctrl+P | ⌘P |
+| Toggle sidebar | Ctrl+B | ⌘B |
+| Toggle favorite | Ctrl+D | ⌘D |
+| Send to output | Ctrl+Enter | ⌘Enter |
+| Settings | Ctrl+, | ⌘, |
+| Shortcut list | Ctrl+/ | ⌘/ |
+| Global palette, opt in while running | Ctrl+Shift+K | ⌘Shift+K |
+
+## Offline and privacy
+
+Tauri bundles the frontend, CodeMirror grammars and Lucide icons. Fonts come from the operating system. The app requires no account or internet service. Tauri Store writes preferences.json under the local app data directory. The browser preview uses local storage. Only UI choices and tool identifiers are persisted. The bundled example disappears after editing and reopening. Editor contents and undo history live in memory. Explicit exports and clipboard copies are managed by the OS.
+
+## Development
+
+Install Node.js 24, pnpm 11.25.0 and stable Rust. Windows x64 needs MSVC C++ build tools, Windows SDK and WebView2. On Apple Silicon install Xcode Command Line Tools and ARM64 Rust. See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ```sh
 npm install --global pnpm@11.25.0
@@ -15,39 +35,31 @@ pnpm exec playwright install chromium
 pnpm tauri dev
 ```
 
-For browser development alone, run `pnpm dev` on port 1420. Stop it before launching `pnpm tauri dev`, which starts Vite itself. The UI uses React, TypeScript, Tailwind CSS v4 and a local shadcn/ui-style Button with the aliases in components.json.
+For browser development alone use `pnpm dev` on port 1420. Stop standalone Vite before launching Tauri development. Only desktop builds provide the global shortcut, native clipboard plugin and native Save dialog.
 
-## Codex Cloud
-
-On the Debian 13 x64 image, run these commands from the checkout.
-
-```sh
-bash scripts/cloud-setup.sh
-source scripts/cloud-env.sh
-pnpm dev --host 0.0.0.0
-```
-
-Source the environment in each new shell. Cloud uses system Chromium and keeps Rust, pnpm data and verified Debian packages under `/workspace/.toolbox`. The Cloud launcher supplies Xvfb, a session bus and a locally compiled path adapter for WebKitGTK's fixed helper directory. It applies only to the launched command. For headless native development, stop standalone Vite and run `bash scripts/cloud-native.sh pnpm tauri dev`.
+On the Debian 13 x64 Codex Cloud image run `bash scripts/cloud-setup.sh` from the checkout, then `source scripts/cloud-env.sh` in each shell. Use `pnpm dev --host 0.0.0.0` for browser work. For headless desktop development use `bash scripts/cloud-native.sh pnpm tauri dev`. The setup keeps Rust, pnpm data and verified Debian packages under /workspace/.toolbox. The launcher supplies Xvfb, D-Bus and a WebKitGTK path adapter for this image.
 
 ## Verification
 
-Run builds sequentially because Vite recreates dist and Tauri embeds it.
+Run these sequentially because Vite recreates dist and Tauri embeds it.
 
-| Command | Check |
+| Command | Scope |
 | --- | --- |
-| `pnpm test` | React interaction and reset in jsdom |
-| `pnpm test:rust` | Locked Rust tests of the window configuration |
-| `pnpm test:e2e` | Type check, production build, Playwright preview on port 4173, external request blocking, offline interaction and screenshot |
-| `pnpm test:native` | Build the debug app with local assets, click the button in the actual webview and require Rust acknowledgement within 60 seconds |
+| `pnpm test` | Registry, fuzzy matching, input fidelity and preference validation |
+| `pnpm test:rust` | Locked Rust tests of the local window configuration |
+| `pnpm test:e2e` | Type check, production build, Chromium preview on port 4173, offline behavior, privacy, navigation, editor actions, files, preferences and screenshots |
+| `pnpm test:native` | Isolated smoke build, actual webview interaction and global shortcut registration cycle |
 | `pnpm tauri build --ci --no-bundle` | Optimized host executable |
 
-In Cloud use `bash scripts/cloud-native.sh pnpm test:native` for the native check. Playwright writes a JUnit report and screenshots under test-results and retains traces on failure.
+In Cloud run `bash scripts/cloud-native.sh pnpm test:native`. Playwright writes JUnit results and screenshots under test-results and retains traces for failed cases.
 
-## Distribution and CI
+## Extending the shell
 
-The Desktop workflow runs on pushes, pull requests and manual dispatch. Windows x64 builds NSIS with the offline WebView2 installer. Apple Silicon builds a DMG. To build locally on the corresponding host run `pnpm tauri build --bundles nsis` or `pnpm tauri build --bundles dmg`. Look under src-tauri/target/release/bundle. These are development artifacts without release signing or notarization.
+Add a default export satisfying Tool in src/tools/NAME.tool.ts. Use a unique stable ID, category, title, icon, keywords, action label and synchronous run function. Throw a user-facing Error for validation failures. The registry discovers modules at build time. The shared shell provides navigation, temporary sessions, editors, file and clipboard actions, keyboard commands and notifications. See src/tools/editor.tool.ts for the identity example. Remove the corresponding upcoming entry in src/registry.ts when shipping a planned category.
 
-Use GitHub Actions or the authenticated GitHub CLI to inspect runs. Replace RUN_ID with the listed database ID.
+## CI and distribution
+
+The Desktop workflow runs on pull requests, pushes to main and manual dispatch. Windows x64 uses NSIS with the offline WebView2 installer. Apple Silicon uses DMG. Build locally on the corresponding host with `pnpm tauri build --bundles nsis` or `pnpm tauri build --bundles dmg`. Find packages under src-tauri/target/release/bundle. Development installers are unsigned and unnotarized.
 
 ```sh
 gh run list -R SoloDevAbu/off-Dev-tool
@@ -55,4 +67,4 @@ gh run view RUN_ID -R SoloDevAbu/off-Dev-tool --log-failed
 gh run download RUN_ID -R SoloDevAbu/off-Dev-tool --dir test-results/ci
 ```
 
-Each runner uploads checks and screenshots as checks-TARGET and its successful package as installer-TARGET. Building and provisioning need network access. The packaged UI uses bundled assets and system fonts. Its CSP limits connections to local app and IPC origins. Keep runtime dependencies offline.
+Each runner uploads checks-TARGET and installer-TARGET. The job downloads the installer, compares it with the original and checks the executable header or DMG integrity. Provisioning and CI require network access.
