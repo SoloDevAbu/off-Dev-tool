@@ -7,16 +7,34 @@ fn interface_verified(app: tauri::AppHandle) {
     app.exit(0);
 }
 
+#[tauri::command]
+async fn export_text(app: tauri::AppHandle, text: String) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(file) = app.dialog().file().set_file_name("output.txt").blocking_save_file() else {
+        return Ok(false);
+    };
+    let path = file.into_path().map_err(|err| err.to_string())?;
+    std::fs::write(path, text).map_err(|err| err.to_string())?;
+    Ok(true)
+}
+
 fn app_context() -> tauri::Context<tauri::Wry> {
     tauri::generate_context!()
 }
 
 fn main() {
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_store::Builder::new().build())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_dialog::init());
+
+    #[cfg(not(feature = "native-smoke"))]
+    let builder = builder.invoke_handler(tauri::generate_handler![export_text]);
 
     #[cfg(feature = "native-smoke")]
     let builder = builder
-        .invoke_handler(tauri::generate_handler![interface_verified])
+        .invoke_handler(tauri::generate_handler![interface_verified, export_text])
         .on_page_load(|window, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                 window.eval(include_str!("smoke.js")).expect("inject native check");

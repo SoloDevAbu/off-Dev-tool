@@ -1,24 +1,272 @@
-import { useState } from 'react'
-import { ArrowRight, Check, Terminal } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  ArrowRight, ChevronRight, Clock3, Columns2, Command, Keyboard, PanelLeft, RotateCcw,
+  Rows2, Search, Settings2, Settings as Cog, ShieldCheck, ChevronDown, SquareTerminal,
+  Star, Terminal, X, type LucideIcon,
+} from 'lucide-react'
+import { categories, findTool, search, tools, upcoming, type Entry } from './registry'
+import { defaults, desktop, mod, readPreferences, savePreferences, setGlobal, type Preferences } from './platform'
+import { Workspace, emptySession, type Session } from './components/Workspace'
+import { Palette, type Command as Action } from './components/Palette'
+import { EditorOptions, Settings, themes } from './components/Settings'
+import { IconButton, Modal, Notice } from './components/ui/common'
+import { Button } from './components/ui/button'
+
+type Popup = 'palette' | 'shortcuts' | 'options' | 'reset' | null
+const primary = 'editor'
+function toggleId(ids: string[], id: string) {
+  return ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id]
+}
+
+function useMedia(query: string) {
+  const [matches, set] = useState(() => window.matchMedia?.(query).matches ?? false)
+  useEffect(() => {
+    const media = window.matchMedia?.(query)
+    const update = () => set(media.matches)
+    media?.addEventListener('change', update)
+    return () => media?.removeEventListener('change', update)
+  }, [query])
+  return matches
+}
 
 export function App() {
-  const [verified, setVerified] = useState(false)
-  return (
-    <main className="grid min-h-screen place-items-center bg-[#f3f6ef] p-6 text-primary">
-      <section className="w-full max-w-md rounded-3xl border border-black/10 bg-white p-9 shadow-sm">
-        <div className="mb-8 flex items-center gap-3">
-          <Terminal className="size-11 rounded-xl bg-primary p-2 text-[#b8f383]" />
-          <span className="font-mono text-xs uppercase tracking-widest">Development build</span>
-        </div>
-        <h1 className="text-4xl font-semibold tracking-tight">Offline Developer Toolbox</h1>
-        <p role="status" className="my-6 text-sm text-slate-600">
-          {verified ? 'Interface check passed.' : 'Ready for a local interface check.'}
-        </p>
-        <Button onClick={() => setVerified(!verified)}>
-          {verified ? <>Reset <Check size={16} /></> : <>Check interface <ArrowRight size={16} /></>}
+  const [prefs, set] = useState(defaults)
+  const [loaded, setLoaded] = useState(false)
+  const [page, setPage] = useState(primary)
+  const [data, setData] = useState<Record<string, Session>>({})
+  const [popup, show] = useState<Popup>(null)
+  const [query, setQuery] = useState('')
+  const [notice, setNotice] = useState<{ message: string; error: boolean }>()
+  const [busy, setBusy] = useState(false)
+  const [full, setFull] = useState('')
+  const [drawer, setDrawer] = useState(false)
+  const searchBox = useRef<HTMLInputElement>(null)
+  const compact = useMedia('(max-width: 920px)')
+  const light = useMedia('(prefers-color-scheme: light)')
+  const slim = compact ? !drawer : prefs.collapsed
+  const narrow = useMedia('(max-width: 780px)')
+  const active = findTool(page)
+  const session = data[page] ?? emptySession
+  const favorite = prefs.favorites.includes(page)
+  const theme = themes.find(item => item.name === prefs.theme)!
+  const update = (values: Partial<Preferences>) => set(prev => ({ ...prev, ...values }))
+  const notify = (message: string, error = false) => setNotice({ message, error })
+
+  useEffect(() => {
+    let current = true
+    readPreferences().catch(() => {
+      notify('Could not load preferences.', true)
+      return defaults
+    }).then(saved => {
+      if (!current) return
+      setData({ [primary]: { ...emptySession, input: saved.sampleDismissed ? '' : findTool(primary)?.sample ?? '' } })
+      set({ ...saved, recent: [primary, ...saved.recent.filter(id => id !== primary)].slice(0, 8) })
+      setLoaded(true)
+      if (desktop && saved.global) {
+        setBusy(true)
+        setGlobal(true, () => show('palette')).catch(() => {
+          update({ global: false })
+          notify('Global shortcut unavailable. Choose another app shortcut to free it.', true)
+        }).finally(() => setBusy(false))
+      }
+    })
+    return () => { current = false }
+  }, [])
+  useEffect(() => {
+    if (loaded) savePreferences(prefs).catch(() => notify('Preferences could not be saved.', true))
+  }, [loaded, prefs])
+  useEffect(() => {
+    document.documentElement.dataset.theme = prefs.theme === 'system' ? (light ? 'light' : 'dark') : prefs.theme
+  }, [prefs.theme, light])
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(undefined), notice.error ? 5000 : 2200)
+    return () => clearTimeout(timer)
+  }, [notice])
+
+  function edit(change: Partial<Session>) {
+    setData(prev => ({ ...prev, [page]: { ...(prev[page] ?? emptySession), ...change } }))
+    if (page === primary && change.input !== undefined && !prefs.sampleDismissed) update({ sampleDismissed: true })
+  }
+  function navigate(id: string) {
+    setFull('')
+    setNotice(undefined)
+    setPage(id)
+    setDrawer(false)
+    setQuery('')
+    if (findTool(id)) update({ recent: [id, ...prefs.recent.filter(item => item !== id)].slice(0, 8) })
+  }
+  function run() {
+    if (!active || !session.input) return
+    setFull('')
+    try { edit({ output: active.run(session.input) }) }
+    catch (error) { notify(error instanceof Error ? error.message : 'Invalid input.', true) }
+  }
+  function pin() {
+    update({ favorites: toggleId(prefs.favorites, page) })
+    notify(favorite ? 'Removed from favorites' : 'Added to favorites')
+  }
+  function collapse() {
+    if (compact) setDrawer(!drawer)
+    else update({ collapsed: !prefs.collapsed })
+  }
+  function focusSearch() {
+    if (compact) setDrawer(true)
+    else update({ collapsed: false })
+    requestAnimationFrame(() => searchBox.current?.focus())
+  }
+  function cycleTheme() {
+    update({ theme: themes[(themes.indexOf(theme) + 1) % themes.length].name })
+  }
+  async function toggleGlobal() {
+    setBusy(true)
+    try {
+      await setGlobal(!prefs.global, () => show('palette'))
+      update({ global: !prefs.global })
+    } catch { notify('Could not change global shortcut. Check for a shortcut conflict.', true) }
+    finally { setBusy(false) }
+  }
+  const actions: Action[] = [
+    { title: 'Search tools', keys: 'P', icon: Search, run: focusSearch },
+    { title: 'Toggle sidebar', keys: 'B', icon: PanelLeft, run: collapse },
+    { title: 'Settings', keys: ',', icon: Cog, run: () => navigate('settings') },
+    { title: 'Favorites', keys: '', icon: Star, run: () => navigate('favorites') },
+    { title: 'Recent tools', keys: '', icon: Clock3, run: () => navigate('recent') },
+    { title: 'Switch theme', keys: '', icon: theme.icon, run: cycleTheme },
+    { title: 'Keyboard shortcuts', keys: '/', icon: Keyboard, run: () => show('shortcuts') },
+    ...(active ? [
+      { title: active.action, keys: 'Enter', icon: ArrowRight, run },
+      { title: favorite ? 'Remove from favorites' : 'Add to favorites', keys: 'D', icon: Star, run: pin },
+      { title: 'Reset workspace', keys: '', icon: RotateCcw, run: () => show('reset') },
+    ] : []),
+  ].map(action => ({ ...action, keys: action.keys && mod + '+' + action.keys }))
+
+  useEffect(() => {
+    function handle(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !popup) { setDrawer(false); setFull('') }
+      if (event.isComposing || event.altKey || event.shiftKey || !(event.metaKey || event.ctrlKey)) return
+      if (event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        show(popup === 'palette' ? null : 'palette')
+      } else if (!popup) {
+        const action = actions.find(item => item.keys.toLowerCase() === (mod + '+' + event.key).toLowerCase())
+        if (action) { event.preventDefault(); action.run() }
+      }
+    }
+    window.addEventListener('keydown', handle, true)
+    return () => window.removeEventListener('keydown', handle, true)
+  })
+  if (!loaded) return null
+
+  function row(id: string, title: string, Icon: LucideIcon, soon = false) {
+    return <button key={id} className="row" disabled={soon} title={title + (soon ? ' · Coming soon' : '')}
+      aria-label={title} aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id)}>
+      <Icon /><span>{title}</span>{soon && query && <small>Soon</small>}
+    </button>
+  }
+  function entry(item: Entry) { return row(item.id, item.title, item.icon, !findTool(item.id)) }
+  const matches = search(query)
+  const title = active?.title ?? ({ favorites: 'Favorites', recent: 'Recent', settings: 'Settings' }[page])
+  const close = () => show(null)
+  const ids = page === 'favorites' ? prefs.favorites : prefs.recent
+  let modal: ReactNode
+  if (popup === 'palette') modal = <Palette commands={actions} open={navigate} close={close} />
+  if (popup === 'options') modal = <Modal title="Workspace settings" close={close}>
+    <EditorOptions prefs={prefs} update={update} />
+  </Modal>
+  if (popup === 'shortcuts') modal = <Modal title="Keyboard shortcuts" close={close}>
+    <div className="setting">Command palette<kbd>{mod}+K</kbd></div>
+    {actions.filter(action => action.keys).map(action => <div className="setting" key={action.title}>
+      {action.title}<kbd>{action.keys}</kbd></div>)}
+    {prefs.global && <div className="setting">Global palette<kbd>{mod}+Shift+K</kbd></div>}
+  </Modal>
+  if (popup === 'reset') modal = <Modal title="Reset workspace?" close={close}>
+    <p>This clears both panels and restores the default layout.</p>
+    <div className="flex justify-end gap-2 mt-5"><Button onClick={close}>Cancel</Button>
+      <Button variant="primary" onClick={() => {
+        setFull('')
+        edit({ ...emptySession, revision: session.revision + 1 })
+        update({ ratio: 50, stacked: false })
+        close()
+      }}>Reset workspace</Button></div>
+  </Modal>
+  return <div className={'shell' + (slim ? ' slim' : '')}>
+    {compact && drawer && <button className="backdrop" aria-label="Dismiss sidebar" onClick={() => setDrawer(false)} />}
+    <aside>
+      <div className="brand"><span className="logo"><Terminal /></span><strong>DevToolbox</strong></div>
+      {slim ? <IconButton label="Search tools" icon={Search} onClick={focusSearch} /> :
+        <div className="search"><Search /><input ref={searchBox} placeholder="Search tools…" aria-label="Search tools"
+          value={query} onChange={event => setQuery(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === 'Escape') setQuery('')
+            if (event.key === 'Enter' && matches[0] && findTool(matches[0].id)) navigate(matches[0].id)
+          }} />
+          {query ? <IconButton label="Clear search" icon={X} onClick={() => setQuery('')} /> : <kbd>{mod} P</kbd>}
+        </div>}
+      <nav>
+        {query && !slim ? <><h3>Search results</h3>{matches.map(entry)}
+          {!matches.length && <p>No tools found</p>}</> : <>
+          {categories.map(category => <div key={category}>
+            <h3>{category}</h3>{tools.filter(tool => tool.category === category).map(entry)}
+          </div>)}
+          {row('favorites', 'Favorites', Star)}
+          {row('recent', 'Recent', Clock3)}
+          <h3>Coming soon</h3>{upcoming.map(entry)}
+        </>}
+      </nav>
+      <div className="bottom">{row('settings', 'Settings', Cog)}</div>
+    </aside>
+    <main>
+      <header>
+        <IconButton icon={PanelLeft} label="Toggle sidebar" onClick={collapse} />
+        <i />
+        <h1>{title}</h1>
+        {active && <IconButton icon={Star} label={favorite ? 'Remove from favorites' : 'Add to favorites'} active={favorite} onClick={pin} />}
+        <div className="grow" />
+        <Button className="commands" variant="outline" onClick={() => show('palette')} aria-label="Command palette">
+          <Command /><span>Commands</span><kbd>{mod} K</kbd>
         </Button>
-      </section>
+        <IconButton icon={theme.icon} label={'Switch theme · ' + prefs.theme} onClick={cycleTheme} />
+      </header>
+      {active ? <>
+        <div className="toolbar">
+          <div className="layout">
+            <IconButton label="Side by side" icon={Columns2} active={!prefs.stacked && !narrow} disabled={narrow}
+              onClick={() => update({ stacked: false })} />
+            <IconButton label="Stacked" icon={Rows2} active={prefs.stacked || narrow}
+              onClick={() => update({ stacked: true })} />
+          </div>
+          <i />
+          <label className="syntax">
+            <select aria-label="Syntax highlighting" value={prefs.plain.includes(page) ? 'plain' : 'markdown'}
+              onChange={() => update({ plain: toggleId(prefs.plain, page) })}>
+              <option value="markdown">Markdown</option><option value="plain">Plain text</option>
+            </select><ChevronDown />
+          </label>
+          <div className="grow" />
+          <Button onClick={() => show('reset')}><RotateCcw />Reset</Button>
+          <IconButton label="Workspace settings" icon={Settings2} onClick={() => show('options')} />
+        </div>
+        <Workspace key={page} tool={active} prefs={prefs} setPrefs={update} data={session}
+          edit={edit} notify={notify} run={run} narrow={narrow} full={full} setFull={setFull} />
+      </> : <div className="page">
+        {page === 'settings' ? <Settings prefs={prefs} update={update} toggleGlobal={toggleGlobal} busy={busy} /> :
+          <div className="collection">{ids.map(id => {
+            const tool = findTool(id)
+            return tool && <button className="row" key={id} onClick={() => navigate(id)}>
+              <tool.icon />{tool.title}<ChevronRight className="ml-auto" /></button>
+          })}
+          {!ids.length && <div className="empty"><SquareTerminal /><h3>{page === 'favorites' ? 'No favorites yet' : 'No recent tools'}</h3>
+            <p>{page === 'favorites' ? 'Star a workspace to keep it here.' : 'Tools you open will appear here.'}</p>
+            <Button variant="outline" onClick={() => navigate(primary)}>Open workspace</Button>
+          </div>}
+          </div>}
+      </div>}
+      <footer><span><ShieldCheck />Offline</span><i />Local only<div className="grow" />
+        <Button onClick={() => show('shortcuts')}><Keyboard />Shortcuts</Button>
+      </footer>
     </main>
-  )
+    {modal}
+    {notice && <Notice {...notice} />}
+  </div>
 }
