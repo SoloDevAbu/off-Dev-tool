@@ -18,7 +18,7 @@ jobs:
             target: x86_64-pc-windows-msvc
             bundle: nsis
             installer: src-tauri/target/release/bundle/nsis/*.exe
-          - runner: macos-15
+          - runner: macos-26
             target: aarch64-apple-darwin
             bundle: dmg
             installer: src-tauri/target/release/bundle/dmg/*.dmg
@@ -62,3 +62,20 @@ jobs:
         with:
           name: checks-${{ matrix.target }}
           path: test-results/
+      - name: Download published installer for verification
+        uses: actions/download-artifact@v5
+        with:
+          name: installer-${{ matrix.target }}
+          path: downloaded
+      - name: Verify downloaded installer against build
+        run: |
+          for installer in ${{ matrix.installer }}; do
+            copy="downloaded/$(basename "$installer")"
+            test -s "$copy"
+            cmp "$installer" "$copy"
+            if [[ "$RUNNER_OS" == macOS ]]; then
+              hdiutil verify "$copy"
+            else
+              test "$(head -c 2 "$copy")" = MZ
+            fi
+          done
