@@ -51,7 +51,17 @@ jobs:
       - name: Native webview interaction
         run: pnpm test:native 2>&1 | tee test-results/native.log
       - name: Package desktop app
-        run: pnpm tauri build --ci --bundles ${{ matrix.bundle }}
+        run: pnpm tauri build --ci --bundles ${{ matrix.bundle }} 2>&1 | tee test-results/package.log
+      - name: Show desktop errors in PR checks
+        if: failure()
+        run: |
+          for log in test-results/*.log; do
+            if [[ -f "$log" ]]; then
+              tail -n 35 "$log" | cut -c1-500 | while IFS= read -r line; do
+                printf '::error file=%s::%s\n' "$log" "$line"
+              done
+            fi
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.target }}

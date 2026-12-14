@@ -7,6 +7,10 @@ fn interface_verified(app: tauri::AppHandle) {
     app.exit(0);
 }
 
+fn app_context() -> tauri::Context<tauri::Wry> {
+    tauri::generate_context!()
+}
+
 fn main() {
     let builder = tauri::Builder::default();
 
@@ -20,13 +24,13 @@ fn main() {
         });
 
     builder
-        .run(tauri::generate_context!())
+        .run(app_context())
         .expect("failed to run Offline Developer Toolbox");
 }
 
 #[test]
 fn main_window_uses_bundled_content() {
-    let context: tauri::Context<tauri::Wry> = tauri::generate_context!();
+    let context = app_context();
     let windows = &context.config().app.windows;
     assert_eq!(windows.len(), 1);
     assert!(matches!(windows[0].url, tauri::WebviewUrl::App(_)));
