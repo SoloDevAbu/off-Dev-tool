@@ -1,0 +1,91 @@
+name: Desktop
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            target: x86_64-pc-windows-msvc
+            bundle: nsis
+            installer: src-tauri/target/release/bundle/nsis/*.exe
+          - runner: macos-26
+            target: aarch64-apple-darwin
+            bundle: dmg
+            installer: src-tauri/target/release/bundle/dmg/*.dmg
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Verify native host and install dependencies
+        run: |
+          rustc -vV | grep -Fx 'host: ${{ matrix.target }}'
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install chromium
+          mkdir -p test-results
+      - name: Frontend unit tests
+        run: pnpm exec vitest run --reporter=default --reporter=junit --outputFile.junit=test-results/frontend.xml
+      - name: Production browser tests
+        run: pnpm test:e2e
+      - name: Rust tests
+        run: pnpm test:rust 2>&1 | tee test-results/rust.log
+      - name: Native webview interaction
+        run: pnpm test:native 2>&1 | tee test-results/native.log
+      - name: Package desktop app
+        run: pnpm tauri build --ci --bundles ${{ matrix.bundle }} 2>&1 | tee test-results/package.log
+      - name: Show desktop errors in PR checks
+        if: failure()
+        run: |
+          for log in test-results/*.log; do
+            if [[ -f "$log" ]]; then
+              tail -n 35 "$log" | cut -c1-500 | while IFS= read -r line; do
+                printf '::error file=%s::%s\n' "$log" "$line"
+              done
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.target }}
+          path: ${{ matrix.installer }}
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checks-${{ matrix.target }}
+          path: test-results/
+      - name: Download published installer for verification
+        uses: actions/download-artifact@v5
+        with:
+          name: installer-${{ matrix.target }}
+          path: downloaded
+      - name: Verify downloaded installer against build
+        run: |
+          for installer in ${{ matrix.installer }}; do
+            copy="downloaded/$(basename "$installer")"
+            test -s "$copy"
+            cmp "$installer" "$copy"
+            if [[ "$RUNNER_OS" == macOS ]]; then
+              hdiutil verify "$copy"
+            else
+              test "$(head -c 2 "$copy")" = MZ
+            fi
+          done
