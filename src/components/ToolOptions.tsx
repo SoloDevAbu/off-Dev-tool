@@ -1,3 +1,4 @@
+import { UtilityFields } from './UtilityFields'
 import type { Tool } from '../registry'
 import type { Options } from '../engine/tools'
 
@@ -13,6 +14,7 @@ export function ToolOptions({ tool, options, change }: {
       onChange={event => change({ mode: event.target.value })}>
       {tool.modes!.map(mode => <option key={mode}>{mode}</option>)}
     </select>}
+    <UtilityFields toolbar id={tool.id} o={options} change={change} />
     {tool.id === 'json' && options.mode === 'Format' &&
       <select aria-label="Indentation" title="Indentation" value={options.indent}
         onChange={event => change({ indent: event.target.value })}>

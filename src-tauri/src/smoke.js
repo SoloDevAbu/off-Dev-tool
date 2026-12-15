@@ -7,6 +7,14 @@
     ['URL Encoder', 'Ready'],
     ['JWT Decoder', 'Expired'],
     ['UUID Generator', '1 generated'],
+    ['ULID Generator', 'Valid ULID'],
+    ['Password Generator', '5 generated'],
+    ['Password Strength Checker', '/4'],
+    ['Hash Generator', 'SHA-256'],
+    ['HMAC Generator', 'HMAC-SHA256'],
+    ['Random String Generator', '5 generated'],
+    ['Mock Data Generator', '5 records'],
+    ['QR Code Generator', 'Correction M'],
   ]
   let step = 'send'
   const timer = setInterval(() => {

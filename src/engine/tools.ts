@@ -11,8 +11,15 @@ export interface Job {
   second: string
   options: Options
   file?: Uint8Array
+  source?: File
+  digests?: string[]
 }
 export interface Result {
+  rows?: string[][]
+  exports?: Record<string, string>
+  svg?: string
+  rating?: number
+  details?: string[]
   output: string
   status?: string
   marks?: Mark[][]
@@ -22,7 +29,7 @@ export interface Result {
   expires?: number
 }
 
-function base64Bytes(raw: string, safe: boolean) {
+export function base64Bytes(raw: string, safe: boolean) {
   const value = raw.replace(/[\t\n\r ]/g, '')
   const alphabet = safe ? /^[\w-]+={0,2}$/ : /^[A-Za-z0-9+/]+={0,2}$/
   if (!alphabet.test(value) || (value.includes('=') && value.length % 4 !== 0)) throw new Error('Invalid Base64 alphabet or padding.')

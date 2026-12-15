@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod checksum;
 
 #[cfg(feature = "native-smoke")]
 #[tauri::command]
@@ -17,7 +18,13 @@ async fn export_text(
     use tauri_plugin_dialog::DialogExt;
     if !matches!(
         filename.as_str(),
-        "output.txt" | "output.json" | "comparison.json" | "decoded.bin"
+        "output.txt"
+            | "output.json"
+            | "comparison.json"
+            | "decoded.bin"
+            | "output.csv"
+            | "qr.png"
+            | "qr.svg"
     ) {
         return Err("Unsupported export name".into());
     }
@@ -47,11 +54,16 @@ fn main() {
         .plugin(tauri_plugin_dialog::init());
 
     #[cfg(not(feature = "native-smoke"))]
-    let builder = builder.invoke_handler(tauri::generate_handler![export_text]);
+    let builder =
+        builder.invoke_handler(tauri::generate_handler![export_text, checksum::hash_file]);
 
     #[cfg(feature = "native-smoke")]
     let builder = builder
-        .invoke_handler(tauri::generate_handler![interface_verified, export_text])
+        .invoke_handler(tauri::generate_handler![
+            interface_verified,
+            export_text,
+            checksum::hash_file
+        ])
         .on_page_load(|window, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                 window

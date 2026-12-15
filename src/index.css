@@ -266,3 +266,37 @@ nav { padding-top: 12px; }
   .panel-foot .ml-auto.flex .btn { font-size: 0; gap: 0; }
   .panel-foot .primary { font-size: 12px; padding-inline: 6px; }
 }
+
+.utility-fields, .analysis, .records, .qr-preview { flex: 1; min-height: 0; overflow: auto; }
+.utility-fields, .analysis { padding: 20px; display: flex; flex-direction: column; gap: 18px; color: var(--secondary); }
+.utility-fields label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; min-width: 0; }
+.utility-fields .pair, .checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr)); gap: 14px; }
+.utility-fields input:not([type=checkbox]), .utility-fields select {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: 7px 9px;
+  color: var(--text); width: 100%; min-width: 0;
+}
+.utility-fields .checks label { flex-direction: row; align-items: center; cursor: pointer; gap: 9px; }
+.checks input { width: 15px; height: 15px; accent-color: var(--button); }
+.utility-fields h3 { font-weight: 600; }
+.utility-fields p { color: var(--muted); font-size: 13px; }
+.inline-fields { flex: none; padding: 12px 15px; gap: 8px; border-bottom: 1px solid var(--line); max-height: 46%; }
+.tool-options input[type=color] { width: 34px; background: var(--panel); cursor: pointer; }
+.qr-preview { display: grid; place-items: center; padding: 18px; }
+.qr-preview img { max-height: 100%; width: min(100%, 340px); object-fit: contain; }
+.analysis meter { width: 100%; height: 15px; }
+.analysis h3 { color: var(--text); font-weight: 600; font-size: 16px; }
+.records table { white-space: nowrap; font-size: 13px; user-select: text; }
+.records td, .records th { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+.records th { background: var(--raised); position: sticky; top: 0; color: var(--secondary); }
+.id-item code { min-width: 0; }
+@media (max-height: 600px) {
+  .utility-fields, .analysis { padding: 8px 12px; gap: 8px; }
+}
+nav .row { scroll-margin-block: 14px; }
+nav .row span { line-height: 1.2; }
+nav .row:has(span) { height: auto; min-height: 34px; padding-block: 4px; }
+.utility-fields .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.utility-fields .checks label:only-child { grid-column: 1/-1; }
+@container (max-width: 280px) {
+  .utility-fields .checks { grid-template-columns: 1fr; }
+}

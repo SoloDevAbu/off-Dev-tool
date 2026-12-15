@@ -89,6 +89,10 @@ export function App() {
     setData(prev => ({ ...prev, [page]: { ...(prev[page] ?? emptySession), ...change } }))
     if (page === primary && change.input !== undefined && !prefs.sampleDismissed) update({ sampleDismissed: true })
   }
+  useEffect(() => {
+    if (!query) document.querySelector('nav [aria-current]')?.scrollIntoView({ block: 'nearest' })
+  }, [page, query, slim])
+
   function navigate(id: string) {
     setFull('')
     setNotice(undefined)
@@ -244,8 +248,10 @@ export function App() {
           <i />
           {active.modes ? <Button title="Load example input" onClick={() => {
             setFull('')
-            edit({ ...emptySession, input: active.sample ?? '', second: active.second ?? '', revision: session.revision + 1, request: 1,
-              options: page === 'uuid' ? { ...initial, mode: 'Validate' } : undefined })
+            edit({ ...emptySession, input: page === 'strength' ? '' : active.sample ?? '', second: active.second ?? '', revision: session.revision + 1, request: 1,
+              options: ['uuid','ulid'].includes(page) ? { ...initial, mode: 'Validate' } :
+                { ...initial, mode: active.action, secret: page === 'strength' ? 'password123' : page === 'hmac' ? 'key' : '',
+                  quantity: ['password','random','mock'].includes(page) ? '5' : '1' } })
           }}>Load sample</Button> : <label className="syntax">
             <select aria-label="Syntax highlighting" value={prefs.plain.includes(page) ? 'plain' : 'markdown'}
               onChange={() => update({ plain: toggleId(prefs.plain, page) })}>
