@@ -3,11 +3,28 @@ import { ArrowRight, ArrowRightToLine, ArrowLeftFromLine, Clipboard, Copy, Downl
 import { Editor } from './Editor'
 import { Button } from './ui/button'
 import { IconButton } from './ui/common'
+import { ToolOptions } from './ToolOptions'
 import { copy, exportText, mod, paste, type Preferences } from '../platform'
 import type { Tool } from '../registry'
+import { initial, type Options } from '../engine/options'
+import type { Result } from '../engine/tools'
+import Engine from '../engine/worker?worker&inline'
 
-export interface Session { input: string; output: string; revision: number }
-export const emptySession = { input: '', output: '', revision: 0 }
+export interface Session {
+  input: string
+  second: string
+  output: string
+  revision: number
+  request: number
+  file?: Uint8Array
+  options?: Options
+  result?: Result
+  error?: string
+}
+export const emptySession: Session = {
+  input: '', second: '', output: '', revision: 0, request: 0,
+  file: undefined, options: undefined, result: undefined, error: undefined,
+}
 interface Props {
   tool: Tool
   data: Session
@@ -21,96 +38,207 @@ interface Props {
   setFull: (name: string) => void
 }
 
+function Expiry({ seconds }: { seconds: number }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return <strong>{now >= seconds * 1000 ? 'Expired' : 'Not expired'}</strong>
+}
+
+function IdList({ ids, copyOne }: { ids: string[]; copyOne: (id: string) => void }) {
+  const [index, setIndex] = useState(0)
+  const start = Math.min(index, Math.floor((ids.length - 1) / 50) * 50)
+  return <div className="id-list">
+    {ids.length > 50 && <div className="paging">
+      <Button disabled={!start} onClick={() => setIndex(start - 50)}>Previous</Button>
+      {start + 1}–{Math.min(start + 50, ids.length)} of {ids.length}
+      <Button disabled={start + 50 >= ids.length} onClick={() => setIndex(start + 50)}>Next</Button>
+    </div>}
+    {ids.slice(start, start + 50).map((id, i) => <div className="id-item" key={id}>
+      <code>{id}</code><IconButton label={'Copy UUID ' + (start + i + 1)} icon={Copy} onClick={() => copyOne(id)} />
+    </div>)}
+  </div>
+}
+
 export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narrow, full, setFull }: Props) {
   const [drag, setDrag] = useState<number>()
   const container = useRef<HTMLDivElement>(null)
   const file = useRef<HTMLInputElement>(null)
+  const target = useRef(false)
   const stacked = narrow || prefs.stacked
   const ratio = prefs.ratio
   const clamp = (n: number) => Math.max(25, Math.min(75, Math.round(n)))
-  const plain = prefs.plain.includes(tool.id)
-  const { input, output } = data
-  const update = (input: string) => edit({ input })
-  const limit = 2 * 1024 * 1024
+  const { input, output, second, result, request } = data
+  const options = data.options ?? { ...initial, mode: tool.action }
+  const compare = tool.id === 'compare'
+  const generate = options.mode === 'Generate'
+  const encodeFile = tool.id === 'base64' && options.mode === 'Encode'
+  const jsonOutput = ['jwt', 'json', 'compare'].includes(tool.id) || options.mode === 'Parse URL'
   const generation = useRef(0)
+  const limit = 2 * 1024 * 1024
+  const clear = { result: undefined, error: undefined, output: '', request: 0 }
   useEffect(() => {
     return () => { generation.current++ }
-  }, [data.revision])
-  const load = async (read: () => Promise<string>) => {
-    const request = ++generation.current
+  }, [data.revision, options.mode])
+
+  // A fresh worker per debounced operation lets us cancel a large parse on edit.
+  useEffect(() => {
+    if (!request || !tool.modes) return
+    let worker: Worker | undefined
+    const timer = setTimeout(() => {
+      const fail = () => edit({ ...clear, error: 'Processing failed. Try a smaller input.' })
+      try {
+        worker = new Engine()
+        worker.onmessage = ({ data: response }: MessageEvent<Result & { error?: string }>) => {
+          if (response.error) edit({ ...clear, error: response.error })
+          else edit({ ...clear, output: response.output, result: response })
+        }
+        worker.onerror = fail
+        worker.postMessage({ id: tool.id, input, second, options, file: data.file })
+      } catch { fail() }
+    }, request < 0 ? 230 : 0)
+    return () => { clearTimeout(timer); worker?.terminate() }
+  }, [request, input, second, data.options, data.file, data.revision, tool])
+
+  function update(values: Partial<Session>) {
+    if (!tool.modes) return edit(values)
+    const next = { ...data, ...values }
+    const settings = next.options ?? options
+    const auto = settings.mode !== 'Generate' && (tool.id !== 'base64' || settings.automatic)
+    const ready = (next.file || next.input) && (!compare || next.second)
+    edit({ ...clear, ...values, request: auto && ready ? -1 : 0 })
+  }
+  function configure(change: Partial<Options>) {
+    const next = { ...options, ...change }
+    if (change.asJson !== undefined && result?.ids) {
+      edit({ options: next, output: next.asJson ? JSON.stringify(result.ids, null, 2) : result.ids.join('\n') })
+    } else if (change.mode && data.file) {
+      update({ options: next, input: '', file: undefined, revision: data.revision + 1 })
+    } else update({ options: next })
+  }
+  function changeText(text: string, right: boolean, replace = false) {
+    generation.current++
+    update({ ...(right ? { second: text } : { input: text, file: undefined }),
+      revision: data.revision + Number(replace) })
+  }
+  async function load(right: boolean, item?: File) {
+    const token = ++generation.current
     try {
-      const text = await read()
-      if (request !== generation.current) return
+      if (item && item.size > limit) throw new Error()
+      if (item && encodeFile) {
+        const bytes = new Uint8Array(await item.arrayBuffer())
+        if (!bytes.length) throw new Error()
+        if (token === generation.current) update({ file: bytes, input: item.name, revision: data.revision + 1 })
+        return
+      }
+      const text = item ? new TextDecoder('utf-8', { fatal: true }).decode(await item.arrayBuffer()) : await paste()
+      if (token !== generation.current) return
       if (text.length > limit || text.includes('\0')) throw new Error()
-      edit({ input: text.replace(/\r\n?/g, '\n'), revision: data.revision + 1 })
+      changeText(text.replace(/\r\n?/g, '\n'), right, true)
     } catch {
-      notify('Could not read text. Use UTF-8 text up to 2 MB or paste with ' + mod + '+V.', true)
+      notify('Could not read input. Use a nonempty file up to 2 MiB, UTF-8 for text, or paste with ' + mod + '+V.', true)
     }
   }
-  async function save(download: boolean) {
+  async function save(download: boolean, text = output) {
     try {
       if (download) {
-        if (await exportText(output)) notify('Output exported')
+        const name = compare ? 'comparison.json' : result?.bytes && !output ? 'decoded.bin' :
+          jsonOutput || (generate && options.asJson) ? 'output.json' : 'output.txt'
+        if (await exportText(text, name, result?.bytes)) notify('Output exported')
       } else {
-        await copy(output)
+        await copy(text)
         notify('Output copied')
       }
     } catch {
       notify(download ? 'Could not export the file.' : 'Clipboard access failed.', true)
     }
   }
-
-  function panel(name: 'Input' | 'Output', value: string) {
-    const isInput = name === 'Input'
-    const Mark = isInput ? ArrowRightToLine : ArrowLeftFromLine
+  function panel(right: boolean, value: string) {
+    const name = compare ? (right ? 'Revised' : 'Original') : (right ? 'Output' : 'Input')
+    const editable = !right || compare
+    const Mark = right ? ArrowLeftFromLine : ArrowRightToLine
+    const language = compare || tool.id === 'json' || (right && jsonOutput)
+    const canRun = !!input || generate
+    const oversized = value.length > 250000
+    function body() {
+      if (!right && generate) return <div className="empty">
+        <tool.icon /><h3>UUID {options.version}</h3>
+        <p>Choose a quantity and generate locally.</p>
+        <Button variant="outline" onClick={() => configure({ mode: 'Validate' })}>Validate a UUID</Button>
+      </div>
+      if (!right && data.file) return <div className="empty"><Upload /><h3>{input}</h3><p>{data.file.length} bytes · File input</p></div>
+      if (right && result?.ids) return <IdList ids={result.ids} copyOne={id => save(false, id)} />
+      if (!editable && !value) return <div className="empty output-empty">
+        <div className="paper"><FileOutput /></div>
+        <h3>{result?.bytes ? 'Binary file ready' : 'No output yet'}</h3>
+        <p>{result?.bytes ? 'Export to save the decoded bytes.' : tool.modes ? tool.description :
+          input ? 'Send your input to see it here.' : 'Add some text to the input panel.'}</p>
+      </div>
+      if (oversized) return <div className="preview">
+        <p>Large value · First 8,000 characters shown. Actions use the full value.</p>
+        <pre>{value.slice(0, 8000)}</pre>
+      </div>
+      return <Editor key={editable ? data.revision : 'output'} value={value}
+        onChange={editable ? text => changeText(text, right) : undefined}
+        label={name + ' editor'} marks={result?.marks?.[Number(right)]} jsonMode={language}
+        wrap={prefs.wrap} numbers={prefs.numbers} plain={!!tool.modes || prefs.plain.includes(tool.id)} />
+    }
     return <section aria-label={name} className="panel" hidden={!!full && full !== name}>
       <div className="panel-head">
         <h2><Mark />{name}</h2>
-        {isInput ? <>
-          <Button title="Import text file" onClick={() => file.current?.click()}><Upload />Import</Button>
-          <Button title="Paste" onClick={() => load(paste)}><Clipboard />Paste</Button>
-        </> : <>
-          <Button title="Export" disabled={!value} onClick={() => save(true)}><Download />Export</Button>
-          <Button title="Copy" disabled={!value} onClick={() => save(false)}><Copy />Copy</Button>
+        {editable && !generate && <>
+          <Button title={encodeFile ? 'Encode a binary or text file' : 'Import text file'} onClick={() => {
+            target.current = right
+            file.current?.click()
+          }}><Upload />Import</Button>
+          <Button title="Paste" onClick={() => load(right)}><Clipboard />Paste</Button>
+        </>}
+        {!editable && <>
+          <Button title="Export" disabled={!value && !result?.bytes} onClick={() => save(true)}><Download />Export</Button>
+          <Button title="Copy" disabled={!value} onClick={() => save(false)}><Copy />{generate ? 'Copy all' : 'Copy'}</Button>
         </>}
         <i />
-        <IconButton icon={Trash2} label={'Clear ' + name.toLowerCase()} disabled={!value}
-          onClick={() => {
-            generation.current++
-            edit(isInput ? { input: '', revision: data.revision + 1 } : { output: '' })
-          }} />
+        {(!generate || right) && <IconButton icon={Trash2} label={'Clear ' + name.toLowerCase()} disabled={!value && !result?.bytes}
+          onClick={() => editable ? changeText('', right, true) : edit(clear)} />}
         <IconButton icon={full ? Minimize2 : Maximize2} label={(full ? 'Restore ' : 'Expand ') + name}
           onClick={() => setFull(full ? '' : name)} />
       </div>
-      {isInput || value ? <Editor key={isInput ? data.revision : 'output'} value={value}
-        onChange={isInput ? text => { generation.current++; update(text) } : undefined}
-        wrap={prefs.wrap} numbers={prefs.numbers} plain={plain} /> :
-        <div className="empty output-empty">
-          <div className="paper"><FileOutput /></div>
-          <h3>No output yet</h3>
-          <p>{input ? 'Send your input to see it here.' : 'Add some text to the input panel.'}</p>
-        </div>}
+      {body()}
       <div className="panel-foot">
-        <span>{value ? value.split('\n').length : 0} {value && !value.includes('\n') ? 'line' : 'lines'}</span>
-        <span>·</span><span>{value.length} chars</span>
-        {isInput ? <Button className="ml-auto" variant="primary" disabled={!input}
-          title={mod + '+Enter'} onClick={run}><span>{tool.action}</span><ArrowRight /></Button> :
+        {!generate && !data.file && !(compare && right) && <><span>{value ? value.split('\n').length : 0} {value && !value.includes('\n') ? 'line' : 'lines'}</span>
+          <span>·</span><span>{value.length} chars</span></>}
+        {!right ? <Button className="ml-auto" variant="primary" disabled={!canRun}
+          title={mod + '+Enter'} onClick={run}><span>{options.mode}</span><ArrowRight /></Button> :
+          compare ? <div className="ml-auto flex items-center">
+            <IconButton icon={Copy} disabled={!output} label="Copy comparison" onClick={() => save(false)} />
+            <Button disabled={!output} onClick={() => save(true)}><Download />Export comparison</Button>
+          </div> :
           <span className="ml-auto">Read only</span>}
       </div>
     </section>
   }
-
-  return <div ref={container} className={'panels ' + (stacked ? 'stacked ' : '') + (full ? 'full' : '')}
-    style={{ '--split': (drag ?? ratio) + '%', '--code-size': prefs.fontSize + 'px' } as CSSProperties}>
-    <input ref={file} type="file" hidden accept="text/*,.md,.txt,.log,.csv" onChange={event => {
+  const summary = result?.summary
+  return <>
+    {tool.modes && <ToolOptions tool={tool} options={options} change={configure} />}
+    {data.error ? <div className="feedback invalid" role="alert">{data.error}</div> :
+      tool.modes && <div className="feedback" role="status">
+        {request ? 'Processing…' : summary ? <>
+          <span className="added">{summary.added} added</span><span className="removed">{summary.removed} removed</span>
+          <span className="modified">{summary.modified} modified</span>
+          {!summary.added && !summary.removed && !summary.modified && 'Identical'}
+        </> : result?.status ?? (output ? 'Ready' : 'Waiting for input')}
+        {result?.expires !== undefined && <Expiry seconds={result.expires} />}
+      </div>}
+    <div ref={container} className={'panels ' + (stacked ? 'stacked ' : '') + (full ? 'full' : '')}
+      style={{ '--split': (drag ?? ratio) + '%', '--code-size': prefs.fontSize + 'px' } as CSSProperties}>
+    <input ref={file} type="file" hidden accept={encodeFile ? undefined : 'text/*,.md,.txt,.log,.csv,.json,.jwt,.b64'} onChange={event => {
       const item = event.target.files?.[0]
       event.target.value = ''
-      if (item) load(async () => {
-        if (item.size > limit) throw new Error()
-        return new TextDecoder('utf-8', { fatal: true }).decode(await item.arrayBuffer())
-      })
+      if (item) load(target.current, item)
     }} />
-    {panel('Input', input)}
+    {panel(false, input)}
     {!full && <div role="separator" aria-label="Resize panels" aria-orientation={stacked ? 'horizontal' : 'vertical'}
       aria-valuemin={25} aria-valuemax={75} aria-valuenow={drag ?? ratio} tabIndex={0} className="divider"
       onDoubleClick={() => setPrefs({ ratio: 50 })}
@@ -130,6 +258,7 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
       onPointerUp={() => { if (drag) setPrefs({ ratio: drag }); setDrag(undefined) }}>
       <GripVertical />
     </div>}
-    {panel('Output', output)}
-  </div>
+    {panel(true, compare ? second : output)}
+    </div>
+  </>
 }

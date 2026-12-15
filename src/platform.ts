@@ -45,11 +45,11 @@ export function savePreferences(prefs: Preferences) {
 
 export const paste = () => desktop ? readText() : navigator.clipboard.readText()
 export const copy = (text: string) => desktop ? writeText(text) : navigator.clipboard.writeText(text)
-export async function exportText(text: string) {
-  if (desktop) return invoke<boolean>('export_text', { text })
+export async function exportText(text: string, filename = 'output.txt', bytes?: Uint8Array) {
+  if (desktop) return invoke<boolean>('export_text', { text: bytes ? '' : text, filename, bytes: bytes ? Array.from(bytes) : null })
   const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
-  link.download = 'output.txt'
+  link.href = URL.createObjectURL(new Blob([bytes ? new Uint8Array(bytes) : text], { type: bytes ? 'application/octet-stream' : 'text/plain' }))
+  link.download = filename
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
   return true

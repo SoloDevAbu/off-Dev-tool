@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Text Workspace' })).toBeVisible()
+  await page.locator('nav').getByRole('button', { name: 'Text Workspace' }).click()
 })
 
 test('bundled editors work offline and reset without persisting text', async ({ page, context, baseURL }, info) => {
@@ -15,6 +15,7 @@ test('bundled editors work offline and reset without persisting text', async ({ 
   })
   await page.setViewportSize({ width: 1200, height: 760 })
   await page.reload()
+  await page.locator('nav').getByRole('button', { name: 'Text Workspace' }).click()
   const input = page.getByLabel('Input editor')
   await expect(input).toContainText('Project notes')
   await page.evaluate(() => document.fonts.ready)
@@ -28,6 +29,7 @@ test('bundled editors work offline and reset without persisting text', async ({ 
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('private scratch')
   await context.setOffline(false)
   await page.reload()
+  await page.locator('nav').getByRole('button', { name: 'Text Workspace' }).click()
   await expect(page.getByText('No output yet')).toBeVisible()
   await expect(input).not.toContainText('private scratch')
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
@@ -40,7 +42,7 @@ test('search, favorites, recent tools, commands and themes', async ({ page }, in
   await page.setViewportSize({ width: 1200, height: 760 })
   const search = page.getByLabel('Search tools')
   await search.fill('jsn')
-  await expect(page.getByRole('button', { name: 'JSON Tools' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'JSON Formatter' })).toBeEnabled()
   await search.fill('workspce')
   await search.press('Enter')
   await page.keyboard.press('Control+d')
@@ -64,6 +66,7 @@ test('search, favorites, recent tools, commands and themes', async ({ page }, in
   await page.evaluate(() => document.fonts.ready)
   await page.screenshot({ path: info.outputPath('settings.png') })
   await page.reload()
+  await page.locator('nav').getByRole('button', { name: 'Text Workspace' }).click()
   await expect(page.getByRole('button', { name: 'Remove from favorites' })).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await expect(page.locator('.cm-lineNumbers')).toHaveCount(0)

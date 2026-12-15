@@ -1,0 +1,15 @@
+# Changelog
+
+## 1.0.0 — Pending approval
+
+- Added Home shortcuts and six offline tools to the existing text workspace.
+- Added strict JSON formatting and structural comparison with exact numeric handling and downloadable change reports.
+- Added standard and URL-safe Base64, binary file round trips and URL encoding, decoding and inspection.
+- Added JWT inspection with UTC timestamps, expiry status and an explicit signature warning.
+- Added UUID v1, v4 and v7 generation, validation, individual copying and batch export.
+- Added cancellable background processing, bounded large-value previews, JSON syntax highlighting and folding, and bundled third-party notices.
+- Extended unit, offline browser and native desktop checks to cover the new tools.
+
+## 0.1.0 — Foundation
+
+- Established the desktop shell, local preferences, keyboard shortcuts, reusable editors and Windows and macOS installer verification.

@@ -8,13 +8,30 @@ fn interface_verified(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
-async fn export_text(app: tauri::AppHandle, text: String) -> Result<bool, String> {
+async fn export_text(
+    app: tauri::AppHandle,
+    text: String,
+    filename: String,
+    bytes: Option<Vec<u8>>,
+) -> Result<bool, String> {
     use tauri_plugin_dialog::DialogExt;
-    let Some(file) = app.dialog().file().set_file_name("output.txt").blocking_save_file() else {
+    if !matches!(
+        filename.as_str(),
+        "output.txt" | "output.json" | "comparison.json" | "decoded.bin"
+    ) {
+        return Err("Unsupported export name".into());
+    }
+    let Some(file) = app
+        .dialog()
+        .file()
+        .set_file_name(filename)
+        .blocking_save_file()
+    else {
         return Ok(false);
     };
     let path = file.into_path().map_err(|err| err.to_string())?;
-    std::fs::write(path, text).map_err(|err| err.to_string())?;
+    std::fs::write(path, bytes.unwrap_or_else(|| text.into_bytes()))
+        .map_err(|err| err.to_string())?;
     Ok(true)
 }
 
@@ -37,7 +54,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![interface_verified, export_text])
         .on_page_load(|window, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
-                window.eval(include_str!("smoke.js")).expect("inject native check");
+                window
+                    .eval(include_str!("smoke.js"))
+                    .expect("inject native check");
             }
         });
 

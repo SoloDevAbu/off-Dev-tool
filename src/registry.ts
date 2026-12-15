@@ -1,4 +1,4 @@
-import { Binary, Braces, CaseSensitive, Fingerprint, ShieldCheck, type LucideIcon } from 'lucide-react'
+import { CaseSensitive, ShieldCheck, type LucideIcon } from 'lucide-react'
 import Fuse from 'fuse.js'
 
 export interface Entry {
@@ -11,17 +11,18 @@ export interface Tool extends Entry {
   category: string
   sample?: string
   action: string
-  run: (text: string) => string
+  description?: string
+  order?: number
+  modes?: string[]
+  second?: string
+  run?: (text: string) => string
 }
 
 const modules = import.meta.glob<Tool>('./tools/*.tool.ts', { import: 'default', eager: true })
-export const tools = Object.values(modules)
+export const tools = Object.values(modules).sort((a, b) => (a.order ?? 100) - (b.order ?? 100))
 export const categories = [...new Set(tools.map(tool => tool.category))]
 export const upcoming: Entry[] = [
-  { id: 'json', title: 'JSON Tools', icon: Braces, keywords: ['format'] },
   { id: 'text', title: 'Text Tools', icon: CaseSensitive, keywords: ['strings'] },
-  { id: 'encoding', title: 'Encoding', icon: Binary, keywords: ['decoding', 'base64'] },
-  { id: 'generators', title: 'Generators', icon: Fingerprint, keywords: ['uuid'] },
   { id: 'crypto', title: 'Cryptography', icon: ShieldCheck, keywords: ['hash'] },
 ]
 const catalog = [...tools, ...upcoming]

@@ -7,11 +7,11 @@ describe('tool catalog', () => {
     expect(new Set(tools.map(tool => tool.id)).size).toBe(tools.length)
     expect(search('workspce')[0].id).toBe('editor')
     expect(search('scratchpad')[0].id).toBe('editor')
-    expect(findTool('json')).toBeUndefined()
+    expect(findTool('json')?.title).toBe('JSON Formatter')
   })
   test('passes text unchanged and handles empty input', () => {
     const tool = findTool('editor')!
-    for (const text of ['', '  hello\n🎉\n']) expect(tool.run(text)).toBe(text)
+    for (const text of ['', '  hello\n🎉\n']) expect(tool.run!(text)).toBe(text)
   })
 })
 test('preferences discard removed tools and invalid settings', async () => {
