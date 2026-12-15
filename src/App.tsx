@@ -1,6 +1,7 @@
+import { initial } from './engine/options'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  ArrowRight, ChevronRight, Clock3, Columns2, Command, Keyboard, PanelLeft, RotateCcw,
+  House, ArrowRight, ChevronRight, Clock3, Columns2, Command, Keyboard, PanelLeft, RotateCcw,
   Rows2, Search, Settings2, Settings as Cog, ShieldCheck, ChevronDown, SquareTerminal,
   Star, Terminal, X, type LucideIcon,
 } from 'lucide-react'
@@ -32,7 +33,7 @@ function useMedia(query: string) {
 export function App() {
   const [prefs, set] = useState(defaults)
   const [loaded, setLoaded] = useState(false)
-  const [page, setPage] = useState(primary)
+  const [page, setPage] = useState('home')
   const [data, setData] = useState<Record<string, Session>>({})
   const [popup, show] = useState<Popup>(null)
   const [query, setQuery] = useState('')
@@ -60,7 +61,7 @@ export function App() {
     }).then(saved => {
       if (!current) return
       setData({ [primary]: { ...emptySession, input: saved.sampleDismissed ? '' : findTool(primary)?.sample ?? '' } })
-      set({ ...saved, recent: [primary, ...saved.recent.filter(id => id !== primary)].slice(0, 8) })
+      set(saved)
       setLoaded(true)
       if (desktop && saved.global) {
         setBusy(true)
@@ -97,8 +98,10 @@ export function App() {
     if (findTool(id)) update({ recent: [id, ...prefs.recent.filter(item => item !== id)].slice(0, 8) })
   }
   function run() {
-    if (!active || !session.input) return
+    if (!active) return
     setFull('')
+    if (!active.run) { edit({ request: Math.max(0, session.request) + 1 }); return }
+    if (!session.input) return
     try { edit({ output: active.run(session.input) }) }
     catch (error) { notify(error instanceof Error ? error.message : 'Invalid input.', true) }
   }
@@ -127,6 +130,7 @@ export function App() {
     finally { setBusy(false) }
   }
   const actions: Action[] = [
+    { title: 'Home', keys: '1', icon: House, run: () => navigate('home') },
     { title: 'Search tools', keys: 'P', icon: Search, run: focusSearch },
     { title: 'Toggle sidebar', keys: 'B', icon: PanelLeft, run: collapse },
     { title: 'Settings', keys: ',', icon: Cog, run: () => navigate('settings') },
@@ -135,7 +139,7 @@ export function App() {
     { title: 'Switch theme', keys: '', icon: theme.icon, run: cycleTheme },
     { title: 'Keyboard shortcuts', keys: '/', icon: Keyboard, run: () => show('shortcuts') },
     ...(active ? [
-      { title: active.action, keys: 'Enter', icon: ArrowRight, run },
+      { title: session.options?.mode ?? active.action, keys: 'Enter', icon: ArrowRight, run },
       { title: favorite ? 'Remove from favorites' : 'Add to favorites', keys: 'D', icon: Star, run: pin },
       { title: 'Reset workspace', keys: '', icon: RotateCcw, run: () => show('reset') },
     ] : []),
@@ -166,7 +170,7 @@ export function App() {
   }
   function entry(item: Entry) { return row(item.id, item.title, item.icon, !findTool(item.id)) }
   const matches = search(query)
-  const title = active?.title ?? ({ favorites: 'Favorites', recent: 'Recent', settings: 'Settings' }[page])
+  const title = active?.title ?? ({ home: 'Home', favorites: 'Favorites', recent: 'Recent', settings: 'Settings' }[page])
   const close = () => show(null)
   const ids = page === 'favorites' ? prefs.favorites : prefs.recent
   let modal: ReactNode
@@ -206,11 +210,12 @@ export function App() {
       <nav>
         {query && !slim ? <><h3>Search results</h3>{matches.map(entry)}
           {!matches.length && <p>No tools found</p>}</> : <>
+          {row('home', 'Home', House)}
+          {row('favorites', 'Favorites', Star)}
+          {row('recent', 'Recent', Clock3)}
           {categories.map(category => <div key={category}>
             <h3>{category}</h3>{tools.filter(tool => tool.category === category).map(entry)}
           </div>)}
-          {row('favorites', 'Favorites', Star)}
-          {row('recent', 'Recent', Clock3)}
           <h3>Coming soon</h3>{upcoming.map(entry)}
         </>}
       </nav>
@@ -237,12 +242,16 @@ export function App() {
               onClick={() => update({ stacked: true })} />
           </div>
           <i />
-          <label className="syntax">
+          {active.modes ? <Button title="Load example input" onClick={() => {
+            setFull('')
+            edit({ ...emptySession, input: active.sample ?? '', second: active.second ?? '', revision: session.revision + 1, request: 1,
+              options: page === 'uuid' ? { ...initial, mode: 'Validate' } : undefined })
+          }}>Load sample</Button> : <label className="syntax">
             <select aria-label="Syntax highlighting" value={prefs.plain.includes(page) ? 'plain' : 'markdown'}
               onChange={() => update({ plain: toggleId(prefs.plain, page) })}>
               <option value="markdown">Markdown</option><option value="plain">Plain text</option>
             </select><ChevronDown />
-          </label>
+          </label>}
           <div className="grow" />
           <Button onClick={() => show('reset')}><RotateCcw />Reset</Button>
           <IconButton label="Workspace settings" icon={Settings2} onClick={() => show('options')} />
@@ -250,7 +259,15 @@ export function App() {
         <Workspace key={page} tool={active} prefs={prefs} setPrefs={update} data={session}
           edit={edit} notify={notify} run={run} narrow={narrow} full={full} setFull={setFull} />
       </> : <div className="page">
-        {page === 'settings' ? <Settings prefs={prefs} update={update} toggleGlobal={toggleGlobal} busy={busy} /> :
+        {page === 'home' ? <div className="home">
+          <h2>Developer tools</h2>
+          <div className="tool-grid">{tools.filter(tool => tool.modes).map(tool =>
+            <button className={'tile ' + tool.id} key={tool.id} onClick={() => navigate(tool.id)}>
+              <tool.icon /><strong>{tool.title}</strong><ArrowRight /><p>{tool.description}</p>
+            </button>)}</div>
+          <h2>Workspace</h2>
+          {tools.filter(tool => !tool.modes).map(entry)}
+        </div> : page === 'settings' ? <Settings prefs={prefs} update={update} toggleGlobal={toggleGlobal} busy={busy} /> :
           <div className="collection">{ids.map(id => {
             const tool = findTool(id)
             return tool && <button className="row" key={id} onClick={() => navigate(id)}>

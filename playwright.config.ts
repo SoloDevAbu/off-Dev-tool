@@ -4,7 +4,9 @@ const baseURL = 'http://127.0.0.1:4173'
 export default defineConfig({
   testDir: './tests',
   outputDir: 'test-results/browser',
-  reporter: [['list'], ['junit', { outputFile: 'test-results/browser.xml' }]],
+  // Clipboard tests in both suites share the operating system clipboard.
+  workers: 1,
+  reporter: [[process.env.GITHUB_ACTIONS ? 'github' : 'list'], ['junit', { outputFile: 'test-results/browser.xml' }]],
   use: {
     baseURL,
     viewport: { width: 960, height: 640 },

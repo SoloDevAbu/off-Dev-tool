@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Offline Developer Toolbox",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "identifier": "com.solodevabu.offlinetoolbox",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -12,12 +12,13 @@
   "app": {
     "windows": [{ "title": "Offline Developer Toolbox", "width": 1200, "height": 760, "minWidth": 520, "minHeight": 460 }],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
+      "csp": "default-src 'self'; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
       "devCsp": null
     }
   },
   "bundle": {
     "active": true,
+    "resources": { "../THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt" },
     "targets": ["nsis", "dmg"],
     "windows": { "webviewInstallMode": { "type": "offlineInstaller" } },
     "icon": ["icons/icon.png", "icons/icon.ico", "icons/icon.icns"]
