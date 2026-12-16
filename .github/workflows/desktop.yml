@@ -20,11 +20,13 @@ jobs:
             target: x86_64-pc-windows-msvc
             bundle: nsis
             installer: src-tauri/target/release/bundle/nsis/*.exe
-          - runner: macos-26
+          # Use the Apple Silicon Sequoia pool after repeated macOS 26
+          # acquisition failures. Keep the same host assertion on retries.
+          - runner: macos-15
             target: aarch64-apple-darwin
             bundle: dmg
             installer: src-tauri/target/release/bundle/dmg/*.dmg
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner == 'macos-15' && github.run_attempt > 1 && 'macos-26' || matrix.runner }}
     timeout-minutes: 110
     env:
       SOAK_SECONDS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1800' || '0' }}

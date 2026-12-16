@@ -108,7 +108,8 @@ def benchmark():
             duration = int(os.getenv('SOAK_SECONDS', '0')) if i == count - 1 else 0
             runs.append(launch(Path(tmp) / f'{i}.txt', duration))
             print('Launch', i + 1, runs[-1]['startup'], 'ms', flush=True)
-    summary = dict(host=platform.system(), arch=platform.machine(), first=runs[0]['startup'],
+    summary = dict(host=platform.system(), arch=platform.machine(), os_release=platform.release(),
+                   image=os.getenv('ImageOS', 'local'), first=runs[0]['startup'],
                    warm=median(r['startup'] for r in runs[1:]), binary=binary.stat().st_size)
     for key in ('initial', 'idle', 'minimized'):
         for metric in ('cpu', 'rss'):

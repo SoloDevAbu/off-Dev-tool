@@ -68,7 +68,7 @@ The dependency review checked 164 production frontend packages and 261 Rust runt
 
 ## Regression policy
 
-The Desktop workflow runs short checks on pull requests and main pushes. Weekly and manual runs add 30 minutes each for Chromium and native usage on both target hosts. Download `performance-TARGET` for raw JSON, `checks-TARGET` for screenshots and logs, and `installer-TARGET` for the installer. PR reports must include the exact commit, comparison baseline, OS and architecture, before/after results, limitations, security and licensing changes, and links to the evidence.
+The Desktop workflow runs short checks on pull requests and main pushes. Weekly and manual runs add 30 minutes each for Chromium and native usage on both target hosts. Download `performance-TARGET` for raw JSON, `checks-TARGET` for screenshots and logs, and `installer-TARGET` for the installer. The standard Apple Silicon job uses macOS 15. Reruns use the macOS 26 pool to recover from runner acquisition failures. The Rust host assertion requires ARM64 on both images. Compare timings only within a runner image. PR reports must include the exact commit, comparison baseline, OS and architecture, before/after results, limitations, security and licensing changes, and links to the evidence.
 
 | Metric | Initial engineering target |
 | --- | --- |
