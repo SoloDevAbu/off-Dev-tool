@@ -1,9 +1,11 @@
+import { TextOptions } from './TextOptions'
 import { FormatOptions } from './FormatOptions'
 import { UtilityFields } from './UtilityFields'
 import type { Tool } from '../registry'
 import type { Options } from '../engine/tools'
 
-export function ToolOptions({ tool, options, change }: {
+export function ToolOptions({ tool, options, change, loadSchema }: {
+  loadSchema: (text: string) => void
   tool: Tool; options: Options; change: (options: Partial<Options>) => void
 }) {
   function toggle(key: 'urlSafe' | 'automatic' | 'upper' | 'compact' | 'asJson', title: string) {
@@ -15,7 +17,12 @@ export function ToolOptions({ tool, options, change }: {
       onChange={event => change({ mode: event.target.value })}>
       {tool.modes!.map(mode => <option key={mode}>{mode}</option>)}
     </select>}
-    {tool.engine && <FormatOptions id={tool.id} o={options} change={change} />}
+    {tool.id === 'schema' && <select aria-label="Sample schema" value="" onChange={e => loadSchema(e.target.value)}>
+      <option disabled value="">Sample schemas</option><option value={tool.second}>Contact</option>
+      <option value={'{"type":"object","required":["id"],"properties":{"id":{"type":"integer"}}}'}>Record ID</option>
+      <option value={'{"type":"array","items":{"type":"string"}}'}>String list</option>
+    </select>}
+    {tool.engine === 'text' ? <TextOptions id={tool.id} o={options} change={change} /> : tool.engine && <FormatOptions id={tool.id} o={options} change={change} />}
     <UtilityFields toolbar id={tool.id} o={options} change={change} />
     {tool.id === 'json' && options.mode === 'Format' &&
       <select aria-label="Indentation" title="Indentation" value={options.indent}

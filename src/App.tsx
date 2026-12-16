@@ -220,7 +220,7 @@ export function App() {
           {categories.map(category => <div key={category}>
             <h3>{category}</h3>{tools.filter(tool => tool.category === category).map(entry)}
           </div>)}
-          <h3>Coming soon</h3>{upcoming.map(entry)}
+          {!!upcoming.length && <h3>Coming soon</h3>}{upcoming.map(entry)}
         </>}
       </nav>
       <div className="bottom">{row('settings', 'Settings', Cog)}</div>

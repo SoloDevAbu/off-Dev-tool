@@ -300,3 +300,30 @@ nav .row:has(span) { height: auto; min-height: 34px; padding-block: 4px; }
 @container (max-width: 280px) {
   .utility-fields .checks { grid-template-columns: 1fr; }
 }
+
+.tool-options input[type=text] { min-width: 0; max-width: 55vw; padding: 5px 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--panel); color: var(--text); font: 13px monospace; }
+.change-match { background: color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 2px; }
+.change-capture { text-decoration: underline 2px var(--mint); text-underline-offset: 3px; }
+.case-list, .md-preview, .schema-report { overflow: auto; min-height: 0; user-select: text; overflow-wrap: anywhere; }
+.case-list, .md-preview { flex: 1; }
+.case-list > div { display: flex; align-items: center; justify-content: space-between; padding: 10px 15px; border-bottom: 1px solid var(--line); gap: 12px; }
+.case-list h3 { font-size: 12px; margin-bottom: 3px; color: var(--muted); }
+.case-list code { font-size: var(--code-size); white-space: pre-wrap; }
+.schema-report { border-top: 1px solid var(--border); color: var(--orange); max-height: 42%; padding: 8px 14px; font: 13px/1.7 monospace; }
+.md-preview { padding: 18px 22px; line-height: 1.6; }
+.md-preview > * + * { margin-top: 12px; }
+.md-preview :is(h1,h2,h3,h4,h5,h6) { font-size: 1.15em; font-weight: 600; }
+.md-preview h1 { font-size: 1.45em; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.md-preview h2 { display: block; font-size: 1.25em; }
+.md-preview :is(ul,ol) { padding-left: 22px; list-style: disc; }
+.md-preview ol { list-style: decimal; }
+.md-preview blockquote { border-left: 3px solid var(--accent); padding-left: 12px; color: var(--secondary); }
+.md-preview th, .md-preview td { padding: 5px 12px; text-align: left; border: 1px solid var(--border); }
+.md-preview th { background: var(--raised); }
+.md-preview :is(pre,code) { background: var(--bg); border-radius: 5px; padding: 2px 4px; font-size: var(--code-size); }
+.md-preview pre { padding: 12px; overflow: auto; }
+.md-preview pre code { padding: 0; }
+.md-preview :is(.hljs-keyword,.hljs-tag,.hljs-literal) { color: var(--accent); }
+.md-preview :is(.hljs-string,.hljs-attr) { color: var(--mint); }
+.md-preview :is(.hljs-title,.hljs-number) { color: var(--orange); }
+.md-preview .hljs-comment { color: var(--muted); }

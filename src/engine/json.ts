@@ -64,10 +64,10 @@ function checkKeys(node: Node, text: string) {
   }
 }
 
-export interface Mark { from: number; to: number; kind: 'added' | 'removed' | 'modified' }
+export interface Mark { from: number; to: number; kind: 'added' | 'removed' | 'modified' | 'match' | 'capture' }
 
 // Compare decimal significands and powers of ten without IEEE-754 coercion.
-function decimal(raw: string) {
+export function decimal(raw: string) {
   const [base, exponent = '0'] = raw.split(/e/i)
   const [integer, fraction = ''] = base.replace('-', '').split('.')
   const digits = (integer + fraction).replace(/^0+/, '')

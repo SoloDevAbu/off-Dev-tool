@@ -14,6 +14,10 @@ import MockEngine from '../engine/mock.worker?worker&inline'
 import StrengthEngine from '../engine/strength.worker?worker&inline'
 import CodeEngine from '../engine/code.worker?worker&inline'
 import DataEngine from '../engine/data.worker?worker&inline'
+import { sanitize } from '../engine/sanitize'
+import TextEngine from '../engine/text.worker?worker&inline'
+import SchemaEngine from '../engine/schema.worker?worker&inline'
+import NativeSchemaEngine from '../engine/schema.worker?worker'
 import Engine from '../engine/worker?worker&inline'
 
 export interface Session {
@@ -80,7 +84,11 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
   const clamp = (n: number) => Math.max(25, Math.min(75, Math.round(n)))
   const { input, output, second, result, request } = data
   const options = data.options ?? { ...initial, mode: tool.action }
-  const compare = tool.id === 'compare'
+  const schema = tool.id === 'schema'
+  const markdown = tool.id === 'markdown'
+  const diff = tool.id === 'textDiff'
+  const unified = diff && options.unified
+  const compare = tool.id === 'compare' || diff || schema
   const generate = options.mode === 'Generate'
   const hash = tool.id === 'hash'
   const hasFile = !!(data.source || data.digests || data.file)
@@ -100,21 +108,37 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
   useEffect(() => {
     if (!request || !tool.modes) return
     let worker: Worker | undefined
+    let deadline: ReturnType<typeof setTimeout> | undefined
+    let cancelled = false
     const timer = setTimeout(() => {
-      const fail = () => edit({ ...clear, error: 'Processing failed. Try a smaller input.' })
+      const fail = (error: string) => {
+        if (cancelled) return
+        cancelled = true
+        worker?.terminate()
+        edit({ ...clear, error })
+      }
       try {
-        const Processor = tool.engine === 'code' ? CodeEngine : tool.engine === 'data' ? DataEngine :
+        const Processor = schema ? (desktop ? NativeSchemaEngine : SchemaEngine) : tool.engine === 'text' ? TextEngine :
+          tool.engine === 'code' ? CodeEngine : tool.engine === 'data' ? DataEngine :
           tool.id === 'mock' ? MockEngine : tool.id === 'strength' ? StrengthEngine : Engine
         worker = new Processor()
+        if (tool.engine === 'text') deadline = setTimeout(() => fail('Execution timed out. Simplify the expression or reduce input.'),
+          tool.id === 'regex' ? 1200 : 5000)
         worker.onmessage = ({ data: response }: MessageEvent<Result & { error?: string }>) => {
+          if (cancelled) return
+          clearTimeout(deadline)
+          if (markdown && !response.error) {
+            try { response.output = sanitize(response.output) }
+            catch { return fail('Unable to sanitize this preview.') }
+          }
           if (response.error) edit({ ...clear, error: response.error })
           else edit({ ...clear, output: response.output, result: response })
         }
-        worker.onerror = fail
+        worker.onerror = () => fail('Worker failed. Check the input size or reset the workspace.')
         worker.postMessage({ id: tool.id, input, second, options, file: data.file, source: data.source, digests: data.digests })
-      } catch { fail() }
+      } catch { fail('Could not start processing.') }
     }, request < 0 ? 230 : 0)
-    return () => { clearTimeout(timer); worker?.terminate() }
+    return () => { cancelled = true; clearTimeout(timer); clearTimeout(deadline); worker?.terminate() }
   }, [request, input, second, data.options, data.file, data.source, data.digests, data.revision, tool])
 
   function update(values: Partial<Session>) {
@@ -123,13 +147,14 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
     const settings = next.options ?? options
     const auto = settings.mode !== 'Generate' && (tool.id !== 'base64' || settings.automatic)
     const ready = ['strength', 'hmac'].includes(tool.id) ? settings.secret :
-      hash || ['Contact', 'Wi-Fi'].includes(settings.mode) || ((next.file || next.input) && (!compare || next.second))
+      tool.id === 'regex' ? next.input || values.options : diff ? next.input || next.second : hash || ['Contact', 'Wi-Fi'].includes(settings.mode) || ((next.file || next.input) && (!compare || next.second))
     edit({ ...clear, ...values, request: auto && ready ? -1 : 0 })
   }
   function configure(change: Partial<Options>) {
     if (change.format || change.algorithm) change.expected = ''
     if ((change.mode || change.security) && tool.id === 'qr') change.secret = ''
     const next = { ...options, ...change }
+    if (change.unified !== undefined) setFull('')
     if (change.table !== undefined || change.imageType) return edit({ options: next })
     if (change.fileType && result?.exports) return edit({ options: next, output: result.exports[next.fileType],
       result: { ...result, status: result.status?.replace(options.fileType, next.fileType) } })
@@ -172,14 +197,14 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
       notify('Could not read input. Use a nonempty file up to 2 MiB, UTF-8 for text, or paste with ' + mod + '+V.', true)
     }
   }
-  async function save(download: boolean, text = output) {
+  async function save(download: boolean, text = output, filename?: string) {
     try {
       if (result?.svg) {
         if (await saveQR(result.svg, download, options.imageType === 'SVG')) notify(download ? 'Image exported' : 'Image copied')
       } else if (download) {
-        const name = result?.extension ? 'output.' + result.extension : result?.rows ? (options.fileType === 'JSON' ? 'output.json' : options.fileType === 'CSV' ? 'output.csv' : 'output.txt') :
+        const name = filename ?? (result?.extension ? 'output.' + result.extension : result?.rows ? (options.fileType === 'JSON' ? 'output.json' : options.fileType === 'CSV' ? 'output.csv' : 'output.txt') :
           compare ? 'comparison.json' : result?.bytes && !output ? 'decoded.bin' :
-          jsonOutput || (generate && options.asJson) ? 'output.json' : 'output.txt'
+          jsonOutput || (generate && options.asJson) ? 'output.json' : 'output.txt')
         if (await exportText(text, name, result?.bytes)) notify('Output exported')
       } else {
         await copy(text)
@@ -190,16 +215,23 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
     }
   }
   function panel(right: boolean, value: string) {
-    const name = compare ? (right ? 'Revised' : 'Original') : (right ? 'Output' : 'Input')
-    const editable = !right || compare
+    const name = schema ? (right ? 'Schema' : 'Document') : unified && right ? 'Unified' : compare ? (right ? 'Revised' : 'Original') : (right ? 'Output' : 'Input')
+    const editable = !right || (compare && !unified)
     const Mark = right ? ArrowLeftFromLine : ArrowRightToLine
-    const syntax = compare || tool.id === 'json' || (right && jsonOutput) ? 'JSON' :
+    const syntax = markdown ? 'Markdown' : (compare && !diff) || tool.id === 'path' || tool.id === 'json' || (right && jsonOutput) ? 'JSON' :
       tool.id === 'script' ? options.script : tool.id === 'styles' ? options.styles :
       tool.id === 'sql' ? options.dialect : tool.id === 'xml' ? 'XML' :
       options.mode.includes(' → ') ? options.mode.split(' → ')[Number(right)] : ''
-    const canRun = !!input || generate || form || secure
+    const canRun = tool.id === 'regex' || (diff && !!second) || !!input || generate || form || secure
     const oversized = value.length > 250000
+    const emptyResult = right && !editable && result && tool.engine === 'text'
     function body() {
+      if (right && result?.cases) return <div className="case-list">{result.cases.map(([style, text]) =>
+        <div key={style}><div><h3>{style}</h3><code>{text.slice(0, 2000)}{text.length > 2000 && '…'}</code></div>
+        <IconButton label={'Copy ' + style} icon={Copy} onClick={() => save(false, text)} /></div>)}</div>
+      if (right && markdown && result) return <article className="md-preview" aria-label="Markdown preview"
+        dangerouslySetInnerHTML={{ __html: result.output }} />
+      if (right && tool.engine === 'text' && result && !value && !compare) return <div className="empty">Empty result</div>
       if (!right && form) return <UtilityFields id={tool.id} o={options} change={configure} />
       if (right && options.table && result?.table) return <Preview result={{ ...result, rows: result.table }} />
       if (right && (result?.svg || result?.rows || result?.details)) return <Preview result={result} />
@@ -222,7 +254,7 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
       </div>
       return <Editor key={editable ? data.revision : 'output'} value={value}
         onChange={editable ? text => changeText(text, right) : undefined}
-        label={name + ' editor'} marks={result?.marks?.[Number(right)]} syntax={syntax}
+        label={name + ' editor'} marks={unified && right ? result?.unifiedMarks : result?.marks?.[Number(right)]} syntax={syntax}
         wrap={prefs.wrap} numbers={prefs.numbers} plain={!!tool.modes || prefs.plain.includes(tool.id)} />
     }
     return <section aria-label={name} className="panel" hidden={!!full && full !== name}>
@@ -236,29 +268,33 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
           }}><Upload />{reading ? 'Reading…' : 'Import'}</Button>
           <Button title="Paste" onClick={() => load(right)}><Clipboard />Paste</Button>
         </>}
+        {markdown && !right && <IconButton icon={Download} label="Export Markdown" disabled={!input}
+          onClick={() => save(true, input, 'output.md')} />}
         {!editable && options.mode.includes(' → ') && <IconButton icon={ArrowLeftFromLine} label="Reverse conversion"
           disabled={!output} onClick={() => update({ options: { ...options, mode: tool.modes!.find(mode => mode !== options.mode)! },
             input: output, revision: data.revision + 1 })} />}
         {!editable && <>
-          <Button title="Export" disabled={!value && !result?.bytes} onClick={() => save(true)}><Download />Export</Button>
+          <Button title="Export" disabled={!value && !result?.bytes && !emptyResult} onClick={() => save(true)}><Download />{markdown ? 'Export HTML' : 'Export'}</Button>
           <Button title="Copy" disabled={!value} onClick={() => save(false)}><Copy />{generate ? 'Copy all' : 'Copy'}</Button>
         </>}
         <i />
-        {(!(generate || form) || right) && <IconButton icon={Trash2} label={'Clear ' + name.toLowerCase()} disabled={!value && !result?.bytes}
+        {(!(generate || form) || right) && <IconButton icon={Trash2} label={'Clear ' + name.toLowerCase()} disabled={!value && !result?.bytes && !emptyResult}
           onClick={() => editable ? changeText('', right, true) : edit(clear)} />}
         <IconButton icon={full ? Minimize2 : Maximize2} label={(full ? 'Restore ' : 'Expand ') + name}
           onClick={() => setFull(full ? '' : name)} />
       </div>
       {!right && secure && <UtilityFields id={tool.id} o={options} change={configure} />}
       {body()}
+      {schema && right && !!result?.report?.length && <ul className="schema-report" aria-label="Validation errors">
+        {result.report.map((line, i) => <li key={i}>{line}</li>)}</ul>}
       <div className="panel-foot">
         {!generate && !form && !hasFile && !result?.svg && !(compare && right) && <><span>{value ? value.split('\n').length : 0} {value && !value.includes('\n') ? 'line' : 'lines'}</span>
           <span>·</span><span>{value.length} chars</span></>}
         {!right ? <Button className="ml-auto" variant="primary" disabled={!canRun}
           title={mod + '+Enter'} onClick={run}><span>{generate && result && tool.id !== 'uuid' ? 'Regenerate' : tool.id === 'qr' ? 'Create QR' : options.mode}</span><ArrowRight /></Button> :
-          compare ? <div className="ml-auto flex items-center">
-            <IconButton icon={Copy} disabled={!output} label="Copy comparison" onClick={() => save(false)} />
-            <Button disabled={!output} onClick={() => save(true)}><Download />Export comparison</Button>
+          compare && !unified ? <div className="ml-auto flex items-center">
+            <IconButton icon={Copy} disabled={!output} label={schema ? 'Copy report' : 'Copy comparison'} onClick={() => save(false)} />
+            <Button disabled={!output} onClick={() => save(true)}><Download />{schema ? 'Export report' : 'Export comparison'}</Button>
           </div> :
           <span className="ml-auto">Read only</span>}
       </div>
@@ -266,9 +302,10 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
   }
   const summary = result?.summary
   return <>
-    {tool.modes && <ToolOptions tool={tool} options={options} change={configure} />}
+    {tool.modes && <ToolOptions tool={tool} options={options} change={configure}
+      loadSchema={text => changeText(text, true, true)} />}
     {data.error ? <div className="feedback invalid" role="alert">{data.error}</div> :
-      tool.modes && <div className={result?.status?.includes('Mismatch') ? 'feedback invalid' : 'feedback'} role="status" >
+      tool.modes && <div className={result?.status?.includes('Mismatch') || result?.report?.length ? 'feedback invalid' : 'feedback'} role="status" >
         {request ? 'Processing…' : summary ? <>
           <span className="added">{summary.added} added</span><span className="removed">{summary.removed} removed</span>
           <span className="modified">{summary.modified} modified</span>
@@ -305,7 +342,7 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
       onPointerUp={() => { if (drag) setPrefs({ ratio: drag }); setDrag(undefined) }}>
       <GripVertical />
     </div>}
-    {panel(true, compare ? second : output)}
+    {panel(true, compare && !unified ? second : output)}
     </div>
   </>
 }
