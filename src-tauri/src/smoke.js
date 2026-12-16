@@ -22,9 +22,19 @@
     ['JSON ↔ CSV', '3 rows'],
     ['JSON ↔ XML', 'Converted'],
     ['HTML Entities', 'Plain text only'],
+    ['Regex Playground', '3 matches'],
+    ['Text Comparison', '1 modified'],
+    ['Case Converter', '10 styles'],
+    ['String Manipulation', 'bytes'],
+    ['JSONPath Tester', '2 results'],
+    ['JSON Schema Validator', 'Valid document'],
+    ['Markdown Editor', 'Live preview'],
     ['QR Code Generator', 'Correction M'],
   ]
   let step = 'send'
+  setTimeout(() => {
+    window.__TAURI_INTERNALS__.invoke('smoke_timeout', { step, tool: (samples[0]?.[0] ?? 'settings') + ' ' + (document.querySelector('.feedback')?.textContent ?? '').slice(0,100) })
+  }, 45000)
   const timer = setInterval(() => {
     if (step === 'send') document.querySelector('nav [aria-label="Text Workspace"]')?.click()
     const send = document.querySelector('.panel-foot .primary')

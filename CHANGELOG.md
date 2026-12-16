@@ -1,6 +1,13 @@
 # Changelog
 
-## 1.2.0 — Pending approval
+## 1.3.0 — Pending approval
+
+- Added a regex playground with execution deadlines, a text comparison workspace with unified view, ten case conversions and line transformations with counts.
+- Added offline RFC 9535 JSONPath queries and schema validation for Draft 7, 2019-09 and 2020-12 with local imports and field-level reports.
+- Added live Markdown preview, syntax highlighting and sanitized HTML export with external resources blocked.
+- Extended browser, unit and native smoke coverage and refreshed dependency notices.
+
+## 1.2.0
 
 - Added JavaScript, TypeScript, JSX, TSX, HTML, CSS, SCSS, SQL and XML formatting with local plugins, language highlighting and conservative minification for markup and styles.
 - Added bidirectional JSON conversion for YAML, CSV and XML, CSV preview, conversion warnings, and plain-text HTML entity encoding and decoding.

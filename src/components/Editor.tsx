@@ -17,7 +17,7 @@ import { xml } from '@codemirror/lang-xml'
 import { yaml } from '@codemirror/lang-yaml'
 
 const languages: Record<string, () => ReturnType<typeof json>> = {
-  JSON: json, JavaScript: javascript, TypeScript: () => javascript({ typescript: true }),
+  Markdown: markdown, JSON: json, JavaScript: javascript, TypeScript: () => javascript({ typescript: true }),
   JSX: () => javascript({ jsx: true }), TSX: () => javascript({ jsx: true, typescript: true }),
   HTML: html, CSS: css, SCSS: sass, XML: xml, YAML: yaml,
   PostgreSQL: () => sql({ dialect: PostgreSQL }), MySQL: () => sql({ dialect: MySQL }),

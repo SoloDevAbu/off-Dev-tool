@@ -1,5 +1,8 @@
 export const fields = ['Name', 'Email', 'Address', 'Phone', 'Company', 'Job title', 'Username', 'City', 'Country', 'UUID']
 export const utilityDefaults = {
+  pattern: "([A-Z]+)-([0-9]+)", flags: "g", replacement: "$1 #$2", query: "$.books[*].title",
+  level: "Line", unified: false, ignoreSpace: false, ignoreCase: false,
+  find: "", substitute: "", prefix: "", suffix: "", draft: "Auto",
   script: 'JavaScript', styles: 'HTML', width: '80', single: false, semi: true,
   dialect: 'PostgreSQL', casing: 'Upper', entity: 'Named', delimiter: 'Comma', headers: true,
   nested: 'JSON cells', table: false, attributes: true, namespaces: true,

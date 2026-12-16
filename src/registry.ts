@@ -1,4 +1,4 @@
-import { CaseSensitive, type LucideIcon } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import Fuse from 'fuse.js'
 
 export interface Entry {
@@ -9,7 +9,7 @@ export interface Entry {
 }
 export interface Tool extends Entry {
   category: string
-  engine?: 'code' | 'data'
+  engine?: 'code' | 'data' | 'text'
   sample?: string
   action: string
   description?: string
@@ -22,9 +22,7 @@ export interface Tool extends Entry {
 const modules = import.meta.glob<Tool>('./tools/*.tool.ts', { import: 'default', eager: true })
 export const tools = Object.values(modules).sort((a, b) => (a.order ?? 100) - (b.order ?? 100))
 export const categories = [...new Set(tools.map(tool => tool.category))]
-export const upcoming: Entry[] = [
-  { id: 'text', title: 'Text Tools', icon: CaseSensitive, keywords: ['strings'] },
-]
+export const upcoming: Entry[] = []
 const catalog = [...tools, ...upcoming]
 const index = new Fuse(catalog, { keys: ['title', 'keywords', 'category'], threshold: 0.36 })
 export const search = (query: string) => query.trim()

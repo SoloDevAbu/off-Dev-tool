@@ -15,6 +15,9 @@ export interface Job {
   digests?: string[]
 }
 export interface Result {
+  cases?: [string, string][]
+  unifiedMarks?: Mark[]
+  report?: string[]
   extension?: string
   warning?: string
   table?: string[][]

@@ -1,4 +1,4 @@
-# Offline Developer Toolbox 1.2.0
+# Offline Developer Toolbox 1.3.0
 
 A local desktop workspace for Windows x64 and Apple Silicon. Open a tool from Home, choose **Load sample** to try it with example data, or import your own input. The original text workspace remains available for unmodified text and Markdown.
 
@@ -27,6 +27,21 @@ A local desktop workspace for Windows x64 and Apple Silicon. Open a tool from Ho
 | JSON ↔ CSV | Convert a nonempty array of records or rows. Use commas, tabs, pipes or semicolons. Choose headers, JSON cells, dotted nested keys or strict rejection. Arrays inside records remain JSON cells. Preview up to 100 rows, 30 columns and 500 characters per cell. Export includes all supported cells. |
 | JSON ↔ XML | Use one root key, repeated sibling elements for arrays, @_ for attributes and #text for element content. Enable namespace prefixes or strip them. Namespace declarations are retained when needed. |
 | HTML Entities | Encode named, decimal or hexadecimal references and decode mixed references. Results appear as text and never run as HTML. |
+| Regex Playground | Enter a JavaScript pattern without delimiters and set flags separately. Use Matches for offsets and capture groups, or Replace to preview native replacement strings such as $1. Choose a built-in example or edit your own. |
+| Text Comparison | Compare original and revised text by line, word or Unicode code point. Toggle whitespace and case handling. Switch to Unified for a combined review and return to Side by side to edit the revised text. Export the comparison as text. |
+| Case Converter | See ten naming styles, copy any individual value or export all styles. A long style preview ends with an ellipsis. Copy uses the full value. |
+| String Manipulation | Remove duplicates and blank lines, sort, reverse, trim, shuffle, normalize spaces, replace literal text, add affixes or number lines. The status counts input Unicode code points, whitespace-separated words, lines and UTF-8 bytes. |
+| JSONPath Tester | Use standard RFC 9535 queries such as $.books[*].title or $..price. Results are JSON arrays. JavaScript expressions and custom functions are unavailable. |
+| JSON Schema Validator | Enter or import the document on the left and the schema on the right. Select a sample schema or load one from disk. Automatic draft selection uses $schema or defaults to Draft 7. Draft 2019-09 and 2020-12 are also supported. Review errors by JSON Pointer and export the report. |
+| Markdown Editor | Edit Markdown alongside a live preview. Use tables, lists, task markers and fenced code blocks. Export the source with the download icon in the input header or use Export HTML for the sanitized fragment. |
+
+### Text and validation behavior
+
+- Regex offsets are zero-based UTF-16 indices with exclusive ends. Matches are highlighted and captured ranges are underlined. A worker deadline of 1.2 seconds stops expensive patterns. Results are limited to 10,000 matches and two million detail characters with a 256-unit excerpt per capture.
+- The other text tools have a five-second worker deadline. Text comparisons allow up to 300,000 units per side and summarize contiguous change groups. Unified line output uses plus and minus prefixes. Word and character output uses inline change markers. Use these as review reports. They are unsuitable for patch application.
+- JSONPath uses an RFC interpreter and reads result tokens from the original JSON to retain numeric precision. Limit queries to 4,096 characters and 20,000 matches. Filters and schema validation reject document numbers that would silently change on JavaScript conversion.
+- Ajv compiles schemas locally inside a worker. No remote loader is configured. Use fragment references within the schema. Reports show the first 100 errors.
+- Markdown uses markdown-it with raw HTML disabled, bundled highlighting and a DOMPurify allowlist. Links and images show labels or alternative text only. Task markers are read-only. Preview accepts up to 250,000 UTF-16 units and limits rendered size and markup complexity. Exported HTML uses classes for highlighting and does not load styles or scripts.
 
 ### Conversion safety
 
@@ -90,10 +105,10 @@ Run these sequentially because Vite recreates dist and Tauri embeds it.
 
 | Command | Scope |
 | --- | --- |
-| `pnpm test` | All 22 tool engines, precision, Unicode, errors, large values, registry and preferences |
+| `pnpm test` | All 29 tool engines, precision, Unicode, errors, large values, registry and preferences |
 | `pnpm test:rust` | Locked Rust tests of the local window configuration and streamed digests |
 | `pnpm test:e2e` | Type check, production build, Chromium preview on port 4173, offline behavior, privacy, navigation, editor actions, files, preferences and screenshots |
-| `pnpm test:native` | Isolated smoke build, all 22 tools in the native webview and global shortcut registration cycle |
+| `pnpm test:native` | Isolated smoke build, all 29 tools in the native webview and global shortcut registration cycle |
 | `pnpm tauri build --ci --no-bundle` | Optimized host executable |
 
 In Cloud run `bash scripts/cloud-native.sh pnpm test:native`. Playwright writes JUnit results and screenshots under test-results and retains traces for failed cases.

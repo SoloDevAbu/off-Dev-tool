@@ -8,6 +8,13 @@ fn interface_verified(app: tauri::AppHandle) {
     app.exit(0);
 }
 
+#[cfg(feature = "native-smoke")]
+#[tauri::command]
+fn smoke_timeout(app: tauri::AppHandle, step: String, tool: String) {
+    eprintln!("Native smoke timed out during {step} for {tool}");
+    app.exit(1);
+}
+
 #[tauri::command]
 async fn export_text(
     app: tauri::AppHandle,
@@ -19,6 +26,7 @@ async fn export_text(
     if !matches!(
         filename.as_str(),
         "output.txt"
+            | "output.md"
             | "output.json"
             | "comparison.json"
             | "decoded.bin"
@@ -71,6 +79,7 @@ fn main() {
     let builder = builder
         .invoke_handler(tauri::generate_handler![
             interface_verified,
+            smoke_timeout,
             export_text,
             checksum::hash_file
         ])
