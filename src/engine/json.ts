@@ -21,7 +21,7 @@ function parse(text: string) {
 
 // Whitespace is the only thing we rewrite. JSON.parse would round numbers
 // and collapse duplicate keys if its result were used for serialization.
-function scan(text: string, indent: string) {
+export function scan(text: string, indent: string) {
   let tokens = 0
   const scanner = createScanner(text, true)
   let level = 0

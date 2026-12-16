@@ -14,6 +14,14 @@
     ['HMAC Generator', 'HMAC-SHA256'],
     ['Random String Generator', '5 generated'],
     ['Mock Data Generator', '5 records'],
+    ['JS & TS Formatter', 'Formatted'],
+    ['HTML & CSS Formatter', 'Formatted'],
+    ['SQL Formatter', 'Formatted'],
+    ['XML Formatter', 'Valid XML'],
+    ['JSON ↔ YAML', 'Converted'],
+    ['JSON ↔ CSV', '3 rows'],
+    ['JSON ↔ XML', 'Converted'],
+    ['HTML Entities', 'Plain text only'],
     ['QR Code Generator', 'Correction M'],
   ]
   let step = 'send'

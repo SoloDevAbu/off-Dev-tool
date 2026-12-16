@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.1.0 — Pending approval
+## 1.2.0 — Pending approval
+
+- Added JavaScript, TypeScript, JSX, TSX, HTML, CSS, SCSS, SQL and XML formatting with local plugins, language highlighting and conservative minification for markup and styles.
+- Added bidirectional JSON conversion for YAML, CSV and XML, CSV preview, conversion warnings, and plain-text HTML entity encoding and decoding.
+- Added exact numeric handling, XML safeguards, syntax and round-trip tests, native samples and updated third-party notices.
+
+## 1.1.0
 
 - Added password, random string, mock data, QR code and ULID generators, local password analysis, streaming file and text checksums, and HMAC signing and verification.
 - Added masked inputs, entropy estimates, legacy algorithm warnings, seeded previews, PNG clipboard support and additional export formats.

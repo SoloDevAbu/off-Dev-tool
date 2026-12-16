@@ -9,6 +9,7 @@ export interface Entry {
 }
 export interface Tool extends Entry {
   category: string
+  engine?: 'code' | 'data'
   sample?: string
   action: string
   description?: string

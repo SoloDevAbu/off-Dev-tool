@@ -298,3 +298,87 @@ test('Password Strength Checker updates locally without storing the password', a
   await password.fill('')
   await expect(page.locator('.analysis')).toHaveCount(0)
 })
+
+const formats = [
+  ['script', 'JS & TS Formatter', 'Formatted', 'function active', 'js'],
+  ['styles', 'HTML & CSS Formatter', 'Formatted', '<section', 'html'],
+  ['sql', 'SQL Formatter', 'Formatted', 'SELECT', 'sql'],
+  ['xml', 'XML Formatter', 'Valid XML', '<catalog', 'xml'],
+  ['yaml', 'JSON ↔ YAML', 'Converted', 'project:', 'yaml'],
+  ['csv', 'JSON ↔ CSV', '3 rows', 'Zoë', 'csv'],
+  ['xmlData', 'JSON ↔ XML', 'Converted', '<catalog', 'xml'],
+  ['entities', 'HTML Entities', 'Converted', '&lt;', 'txt'],
+]
+for (const [id, title, status, expected, extension] of formats) {
+  test(title + ' offline sample, controls, clipboard and files', async ({ page }, info) => {
+    await open(page, title)
+    await button(page, 'Load sample').click()
+    const feedback = page.locator('.feedback')
+    await expect(feedback).toContainText(status)
+    await expect(output(page)).toContainText(expected)
+    await capture(page, info, id)
+    const file = await download(page)
+    expect(file.toString()).toContain(expected)
+    await checkCopy(page, expected)
+    if (id === 'csv' || id === 'yaml') await expect(page.getByText('Output copied')).toHaveCount(0)
+    if (id === 'script') {
+      await page.getByLabel('Language', { exact: true }).selectOption('TSX')
+      await page.getByLabel('Single quotes').check()
+      await page.getByLabel('Semicolons').uncheck()
+      await upload(page, 'const title:string="こんにちは";const app=<span>{title}</span>', 'demo.tsx')
+      await expect(output(page)).toContainText("'こんにちは'")
+      await paste(page, 'const =')
+      await expect(page.getByRole('alert')).toContainText('syntax')
+    } else if (id === 'styles') {
+      await page.getByLabel('Language', { exact: true }).selectOption('SCSS')
+      await operation(page, 'Minify')
+      await paste(page, '$c: red;\n.a { color: $c; }')
+      await expect(output(page)).toContainText('color:$c')
+    } else if (id === 'sql') {
+      await page.getByLabel('Dialect').selectOption('SQL Server')
+      await page.getByLabel('Keywords').selectOption('Lower')
+      await expect(output(page)).toContainText('select')
+      await upload(page, 'select (', 'demo.sql')
+      await expect(page.getByRole('alert')).toContainText('SQL')
+    } else if (id === 'xml') {
+      await operation(page, 'Validate')
+      await paste(page, '<x></y>')
+      await expect(page.getByRole('alert')).toContainText('line')
+      await upload(page, '<root><a>  ok  </a></root>', 'demo.xml')
+      await expect(feedback).toContainText('Valid XML')
+    } else if (id === 'entities') {
+      await operation(page, 'Decode')
+      await paste(page, '&lt;img src=x onerror=alert(1)&gt; &#x1F30D;')
+      await expect(output(page)).toContainText('<img src=x onerror=alert(1)> 🌍')
+      await expect(output(page).locator('img')).toHaveCount(0)
+    } else {
+      if (id === 'csv') {
+        await page.getByLabel('Table preview').check()
+        await expect(page.locator('tbody tr')).toHaveCount(3)
+        await capture(page, info, 'csv-table')
+        await page.getByLabel('Table preview').uncheck()
+      }
+      await button(page, 'Reverse conversion').click()
+      await expect(output(page)).toContainText(id === 'csv' ? 'Zoë' : 'Atlas')
+      await upload(page, file.toString(), 'example.' + extension)
+      await expect(output(page)).toContainText(id === 'csv' ? 'Zoë' : 'Atlas')
+      if (id === 'csv') {
+        await paste(page, 'name\n=1+1')
+        await expect(feedback).toContainText('Formula injection')
+      }
+      if (id === 'xmlData') {
+        await page.getByLabel('Keep namespaces').uncheck()
+        await paste(page, '<!DOCTYPE root><root/>')
+        await expect(page.getByRole('alert')).toContainText('disabled')
+      }
+      if (id === 'yaml') {
+        await page.getByLabel('Switch theme', { exact: false }).click()
+        await capture(page, info, 'yaml-light')
+        await page.setViewportSize({ width: 520, height: 460 })
+        await capture(page, info, 'yaml-small')
+      }
+    }
+    await button(page, 'Clear input').click()
+    await expect(output(page)).toHaveCount(0)
+  })
+}

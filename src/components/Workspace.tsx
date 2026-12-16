@@ -12,6 +12,8 @@ import { desktop, selectChecksums, saveQR } from '../platform'
 import { UtilityFields, Preview } from './UtilityFields'
 import MockEngine from '../engine/mock.worker?worker&inline'
 import StrengthEngine from '../engine/strength.worker?worker&inline'
+import CodeEngine from '../engine/code.worker?worker&inline'
+import DataEngine from '../engine/data.worker?worker&inline'
 import Engine from '../engine/worker?worker&inline'
 
 export interface Session {
@@ -101,7 +103,8 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
     const timer = setTimeout(() => {
       const fail = () => edit({ ...clear, error: 'Processing failed. Try a smaller input.' })
       try {
-        const Processor = tool.id === 'mock' ? MockEngine : tool.id === 'strength' ? StrengthEngine : Engine
+        const Processor = tool.engine === 'code' ? CodeEngine : tool.engine === 'data' ? DataEngine :
+          tool.id === 'mock' ? MockEngine : tool.id === 'strength' ? StrengthEngine : Engine
         worker = new Processor()
         worker.onmessage = ({ data: response }: MessageEvent<Result & { error?: string }>) => {
           if (response.error) edit({ ...clear, error: response.error })
@@ -127,7 +130,7 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
     if (change.format || change.algorithm) change.expected = ''
     if ((change.mode || change.security) && tool.id === 'qr') change.secret = ''
     const next = { ...options, ...change }
-    if (change.imageType) return edit({ options: next })
+    if (change.table !== undefined || change.imageType) return edit({ options: next })
     if (change.fileType && result?.exports) return edit({ options: next, output: result.exports[next.fileType],
       result: { ...result, status: result.status?.replace(options.fileType, next.fileType) } })
     if (change.asJson !== undefined && result?.ids) {
@@ -174,7 +177,7 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
       if (result?.svg) {
         if (await saveQR(result.svg, download, options.imageType === 'SVG')) notify(download ? 'Image exported' : 'Image copied')
       } else if (download) {
-        const name = result?.rows ? (options.fileType === 'JSON' ? 'output.json' : options.fileType === 'CSV' ? 'output.csv' : 'output.txt') :
+        const name = result?.extension ? 'output.' + result.extension : result?.rows ? (options.fileType === 'JSON' ? 'output.json' : options.fileType === 'CSV' ? 'output.csv' : 'output.txt') :
           compare ? 'comparison.json' : result?.bytes && !output ? 'decoded.bin' :
           jsonOutput || (generate && options.asJson) ? 'output.json' : 'output.txt'
         if (await exportText(text, name, result?.bytes)) notify('Output exported')
@@ -190,11 +193,15 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
     const name = compare ? (right ? 'Revised' : 'Original') : (right ? 'Output' : 'Input')
     const editable = !right || compare
     const Mark = right ? ArrowLeftFromLine : ArrowRightToLine
-    const language = compare || tool.id === 'json' || (right && jsonOutput)
+    const syntax = compare || tool.id === 'json' || (right && jsonOutput) ? 'JSON' :
+      tool.id === 'script' ? options.script : tool.id === 'styles' ? options.styles :
+      tool.id === 'sql' ? options.dialect : tool.id === 'xml' ? 'XML' :
+      options.mode.includes(' → ') ? options.mode.split(' → ')[Number(right)] : ''
     const canRun = !!input || generate || form || secure
     const oversized = value.length > 250000
     function body() {
       if (!right && form) return <UtilityFields id={tool.id} o={options} change={configure} />
+      if (right && options.table && result?.table) return <Preview result={{ ...result, rows: result.table }} />
       if (right && (result?.svg || result?.rows || result?.details)) return <Preview result={result} />
       if (!right && generate) return <div className="empty">
         <tool.icon /><h3>UUID {options.version}</h3>
@@ -215,7 +222,7 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
       </div>
       return <Editor key={editable ? data.revision : 'output'} value={value}
         onChange={editable ? text => changeText(text, right) : undefined}
-        label={name + ' editor'} marks={result?.marks?.[Number(right)]} jsonMode={language}
+        label={name + ' editor'} marks={result?.marks?.[Number(right)]} syntax={syntax}
         wrap={prefs.wrap} numbers={prefs.numbers} plain={!!tool.modes || prefs.plain.includes(tool.id)} />
     }
     return <section aria-label={name} className="panel" hidden={!!full && full !== name}>
@@ -229,6 +236,9 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
           }}><Upload />{reading ? 'Reading…' : 'Import'}</Button>
           <Button title="Paste" onClick={() => load(right)}><Clipboard />Paste</Button>
         </>}
+        {!editable && options.mode.includes(' → ') && <IconButton icon={ArrowLeftFromLine} label="Reverse conversion"
+          disabled={!output} onClick={() => update({ options: { ...options, mode: tool.modes!.find(mode => mode !== options.mode)! },
+            input: output, revision: data.revision + 1 })} />}
         {!editable && <>
           <Button title="Export" disabled={!value && !result?.bytes} onClick={() => save(true)}><Download />Export</Button>
           <Button title="Copy" disabled={!value} onClick={() => save(false)}><Copy />{generate ? 'Copy all' : 'Copy'}</Button>
@@ -264,11 +274,13 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
           <span className="modified">{summary.modified} modified</span>
           {!summary.added && !summary.removed && !summary.modified && 'Identical'}
         </> : result?.status ?? (output ? 'Ready' : 'Waiting for input')}
+        {result?.warning && <strong>{result.warning}</strong>}
+        {result?.table && options.table && <span>Preview · Up to 100 rows, 30 columns and 500 characters per cell</span>}
         {result?.expires !== undefined && <Expiry seconds={result.expires} />}
       </div>}
     <div ref={container} className={'panels ' + (stacked ? 'stacked ' : '') + (full ? 'full' : '')}
       style={{ '--split': (drag ?? ratio) + '%', '--code-size': prefs.fontSize + 'px' } as CSSProperties}>
-    <input ref={file} type="file" hidden accept={hash || encodeFile ? undefined : 'text/*,.md,.txt,.log,.csv,.json,.jwt,.b64'} onChange={event => {
+    <input ref={file} type="file" hidden accept={hash || encodeFile ? undefined : 'text/*,.md,.txt,.log,.csv,.json,.jwt,.b64,.js,.jsx,.ts,.tsx,.html,.css,.scss,.sql,.xml,.yaml,.yml,.tsv'} onChange={event => {
       const item = event.target.files?.[0]
       event.target.value = ''
       if (item) load(target.current, item)

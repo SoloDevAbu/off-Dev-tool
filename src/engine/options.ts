@@ -1,5 +1,8 @@
 export const fields = ['Name', 'Email', 'Address', 'Phone', 'Company', 'Job title', 'Username', 'City', 'Country', 'UUID']
 export const utilityDefaults = {
+  script: 'JavaScript', styles: 'HTML', width: '80', single: false, semi: true,
+  dialect: 'PostgreSQL', casing: 'Upper', entity: 'Named', delimiter: 'Comma', headers: true,
+  nested: 'JSON cells', table: false, attributes: true, namespaces: true,
   length: '20', lowercase: true, uppercase: true, digits: true, symbols: true,
   exclude: false, alphabet: 'Alphanumeric', custom: '', monotonic: false,
   algorithm: 'SHA-256', format: 'Hex', secret: '', keyFormat: 'UTF-8', expected: '',
