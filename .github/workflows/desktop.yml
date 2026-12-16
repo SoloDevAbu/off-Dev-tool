@@ -46,6 +46,8 @@ jobs:
         run: pnpm exec vitest run --reporter=default --reporter=junit --outputFile.junit=test-results/frontend.xml
       - name: Production browser tests
         run: pnpm test:e2e
+      - name: Offline browser benchmark
+        run: node perf/browser.mjs 2>&1 | tee test-results/browser-perf.log
       - name: Rust tests
         run: pnpm test:rust 2>&1 | tee test-results/rust.log
       - name: Native webview interaction
@@ -60,6 +62,13 @@ jobs:
           python perf/native.py 2>&1 | tee test-results/native-perf.log
       - name: Package desktop app
         run: pnpm tauri build --ci --bundles ${{ matrix.bundle }} 2>&1 | tee test-results/package.log
+      - name: Record installer size
+        run: |
+          for installer in ${{ matrix.installer }}; do
+            size=$(wc -c < "$installer" | tr -d ' ')
+            echo "$size" > test-results/performance/installer-bytes.txt
+            echo "::notice title=Installer bytes::$size"
+          done
       - name: Show desktop errors in PR checks
         if: failure()
         run: |

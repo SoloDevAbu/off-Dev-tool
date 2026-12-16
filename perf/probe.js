@@ -6,7 +6,7 @@
   const wait = async condition => {
     const start = performance.now()
     while (!condition()) {
-      if (performance.now() - start > 10000) throw new Error('render timeout')
+      if (performance.now() - start > 10000) throw new Error('render timeout ' + (find('h1')?.textContent ?? 'Home'))
       await frame()
     }
   }
@@ -41,12 +41,39 @@
   }
   find('nav [aria-label="Text Workspace"]').click()
   await wait(() => find('[aria-label="Input editor"]'))
+  // Reset the example so every launch starts with the same document.
+  find('[aria-label="Clear input"]').click()
+  await wait(() => find('[aria-label="Clear input"]').disabled)
   const editor = find('[aria-label="Input editor"]')
   editor.focus()
   for (const key of 'benchmark') {
-    const size = editor.textContent.length
-    await time('type', () => document.execCommand('insertText', false, key), () => editor.textContent.length > size)
+    const before = find('.panel-foot').textContent
+    await time('type', () => document.execCommand('insertText', false, key), () => find('.panel-foot').textContent !== before)
+  }
+  const duration = await report('duration')
+  if (duration) {
+    await report('stress')
+    const deadline = performance.now() + duration * 1000
+    let cycles = 0
+    do {
+      for (const title of titles) {
+        find('nav [aria-label="' + title + '"]').click()
+        await wait(() => find('h1').textContent === title && find('.panels'))
+        find('[title="Load example input"]').click()
+        await frame()
+        await wait(() => !/Processing|Waiting for input/.test(find('.feedback').textContent))
+        if (find('.feedback.invalid')) throw new Error('sample error')
+      }
+      find('nav [aria-label="Home"]').click()
+      await wait(() => find('.tile'))
+      cycles++
+    } while (performance.now() < deadline)
+    samples.cycles = cycles
   }
   await report(JSON.stringify(samples))
   await invoke('interface_verified')
-})().catch(() => window.__TAURI_INTERNALS__.invoke('smoke_timeout', {step:'performance', tool:'render'}))
+})().catch(async err => {
+  const invoke = window.__TAURI_INTERNALS__.invoke
+  await invoke('measure', { event: 'failed: ' + err.message })
+  await invoke('smoke_timeout', {step:'performance', tool:'render'})
+})

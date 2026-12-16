@@ -16,13 +16,19 @@ pub fn record(message: &str) {
 }
 
 #[tauri::command]
-pub async fn measure(window: tauri::WebviewWindow, event: String) {
+pub async fn measure(window: tauri::WebviewWindow, event: String) -> u64 {
     if std::env::var_os("TOOLBOX_BENCH").is_none() {
-        return;
+        return 0;
+    }
+    if event == "duration" {
+        return std::env::var("NATIVE_SOAK_SECONDS")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0);
     }
     if event != "minimize" {
         record(&event);
-        return;
+        return 0;
     }
     // Restore from Rust, since hidden webviews can suspend JS timers.
     let _ = window.minimize();
@@ -40,4 +46,5 @@ pub async fn measure(window: tauri::WebviewWindow, event: String) {
     let _ = window.unminimize();
     let _ = window.set_focus();
     record("restored");
+    0
 }

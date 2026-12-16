@@ -50,10 +50,10 @@ def resources(pid, existing):
     return dict(cpu=round(100 * cpu / (end - start), 2), rss=round(median(readings), 1), processes=names)
 
 
-def launch(log):
+def launch(log, duration):
     existing = set(psutil.pids())
     start = time.time_ns() // 1000000
-    with subprocess.Popen([binary], env=dict(os.environ, TOOLBOX_BENCH=str(log))) as app:
+    with subprocess.Popen([binary], env=dict(os.environ, TOOLBOX_BENCH=str(log), NATIVE_SOAK_SECONDS=str(duration))) as app:
         def events():
             return log.read_text().splitlines() if log.exists() else []
 
@@ -73,11 +73,25 @@ def launch(log):
             minimized = None
             if until((' minimized', ' unsupported')).endswith(' minimized'):
                 minimized = resources(app.pid, existing)
+            history = []
+            if duration:
+                until(' stress')
+                start = time.monotonic()
+                while app.poll() is None and time.monotonic() - start < duration:
+                    try:
+                        reading = resources(app.pid, existing)
+                    except psutil.NoSuchProcess:
+                        break
+                    history.append(dict(seconds=round(time.monotonic()-start), **reading))
+                    try:
+                        app.wait(timeout=6)
+                    except subprocess.TimeoutExpired:
+                        pass
             if app.wait(timeout=60):
-                raise RuntimeError('WebView probe failed')
+                raise RuntimeError(f'WebView probe failed: {events()}')
             samples = json.loads(events()[-1].split(' ', 1)[1])
             assert len(samples['switch']) >= 29
-            return dict(startup=elapsed, idle=idle, minimized=minimized, **samples)
+            return dict(startup=elapsed, idle=idle, minimized=minimized, history=history, **samples)
         finally:
             if app.poll() is None:
                 app.kill()
@@ -86,8 +100,10 @@ def launch(log):
 def benchmark():
     runs = []
     with tempfile.TemporaryDirectory() as tmp:
-        for i in range(int(os.getenv('BENCH_RUNS', '4'))):
-            runs.append(launch(Path(tmp) / f'{i}.txt'))
+        count = max(2, int(os.getenv('BENCH_RUNS', '4')))
+        for i in range(count):
+            duration = int(os.getenv('SOAK_SECONDS', '0')) if i == count - 1 else 0
+            runs.append(launch(Path(tmp) / f'{i}.txt', duration))
             print('Launch', i + 1, runs[-1]['startup'], 'ms', flush=True)
     summary = dict(host=platform.system(), arch=platform.machine(), first=runs[0]['startup'],
                    warm=median(r['startup'] for r in runs[1:]), binary=binary.stat().st_size)
@@ -100,6 +116,9 @@ def benchmark():
         summary[key] = median(values)
         summary[key + '_p95'] = values[int(0.95 * len(values))]
     summary['tree'] = runs[-1]['idle']['processes']
+    if runs[-1]['history']:
+        summary['cycles'] = runs[-1]['cycles']
+        summary['stress_peak_rss'] = max(s['rss'] for s in runs[-1]['history'])
     (output / 'native.json').write_text(json.dumps(dict(summary=summary, runs=runs), indent=2))
     print('::notice title=Native performance::' + json.dumps(summary))
 
