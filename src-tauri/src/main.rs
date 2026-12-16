@@ -1,4 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#[cfg(feature = "native-smoke")]
+mod bench;
 mod checksum;
 
 #[cfg(feature = "native-smoke")]
@@ -18,13 +20,19 @@ fn smoke_timeout(app: tauri::AppHandle, step: String, tool: String) {
 #[tauri::command]
 async fn export_text(
     app: tauri::AppHandle,
-    text: String,
-    filename: String,
-    bytes: Option<Vec<u8>>,
+    request: tauri::ipc::Request<'_>,
 ) -> Result<bool, String> {
     use tauri_plugin_dialog::DialogExt;
+    let filename = request
+        .headers()
+        .get("x-export-name")
+        .and_then(|name| name.to_str().ok())
+        .ok_or("Missing export name")?;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected a binary payload".into());
+    };
     if !matches!(
-        filename.as_str(),
+        filename,
         "output.txt"
             | "output.md"
             | "output.json"
@@ -46,18 +54,28 @@ async fn export_text(
     ) {
         return Err("Unsupported export name".into());
     }
-    let Some(file) = app
-        .dialog()
-        .file()
-        .set_file_name(filename)
-        .blocking_save_file()
-    else {
-        return Ok(false);
-    };
-    let path = file.into_path().map_err(|err| err.to_string())?;
-    std::fs::write(path, bytes.unwrap_or_else(|| text.into_bytes()))
-        .map_err(|err| err.to_string())?;
-    Ok(true)
+    #[cfg(feature = "native-smoke")]
+    if filename == "decoded.bin" {
+        // Confirm byte-exact IPC without opening an unattended save dialog.
+        return Ok(bytes.as_slice() == [0, 127, 128, 255]);
+    }
+    let filename = filename.to_owned();
+    let bytes = bytes.to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(file) = app
+            .dialog()
+            .file()
+            .set_file_name(filename)
+            .blocking_save_file()
+        else {
+            return Ok(false);
+        };
+        let path = file.into_path().map_err(|err| err.to_string())?;
+        std::fs::write(path, bytes).map_err(|err| err.to_string())?;
+        Ok(true)
+    })
+    .await
+    .map_err(|_| "Export task failed".to_owned())?
 }
 
 fn app_context() -> tauri::Context<tauri::Wry> {
@@ -72,21 +90,30 @@ fn main() {
         .plugin(tauri_plugin_dialog::init());
 
     #[cfg(not(feature = "native-smoke"))]
-    let builder =
-        builder.invoke_handler(tauri::generate_handler![export_text, checksum::hash_file]);
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        export_text,
+        checksum::cancel_hash,
+        checksum::hash_file
+    ]);
 
     #[cfg(feature = "native-smoke")]
     let builder = builder
         .invoke_handler(tauri::generate_handler![
+            bench::measure,
             interface_verified,
             smoke_timeout,
             export_text,
+            checksum::cancel_hash,
             checksum::hash_file
         ])
         .on_page_load(|window, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                 window
-                    .eval(include_str!("smoke.js"))
+                    .eval(if std::env::var_os("TOOLBOX_BENCH").is_some() {
+                        include_str!("../../perf/probe.js")
+                    } else {
+                        include_str!("smoke.js")
+                    })
                     .expect("inject native check");
             }
         });

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased · Phase 5.1
+
+- Deferred editor, grammar and worker loading. Reduced startup work, redundant preference writes and idle timers.
+- Added cancellable native file hashing, raw byte exports, bounded derived results, paginated tables and keyboard navigation.
+- Added release process measurements, file and navigation stress tests, display scaling checks and performance budgets.
+
 ## 1.3.0 — Pending approval
 
 - Added a regex playground with execution deadlines, a text comparison workspace with unified view, ten case conversions and line transformations with counts.

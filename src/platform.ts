@@ -14,7 +14,7 @@ export const defaults = {
   plain: [] as string[], sampleDismissed: false,
 }
 export type Preferences = typeof defaults
-const store = desktop ? new LazyStore('preferences.json', { autoSave: false }) : null
+const store = desktop ? new LazyStore('preferences.json', { autoSave: 400 }) : null
 const key = 'toolbox.preferences'
 export async function readPreferences(): Promise<Preferences> {
   const raw = store ? await store.get(key) : JSON.parse(localStorage.getItem(key) ?? 'null')
@@ -37,7 +37,7 @@ export function savePreferences(prefs: Preferences) {
   pending = pending.catch(() => {}).then(async () => {
     if (store) {
       await store.set(key, prefs)
-      await store.save()
+      // The plugin coalesces rapid changes and flushes on application exit.
     } else localStorage.setItem(key, JSON.stringify(prefs))
   })
   return pending
@@ -46,7 +46,9 @@ export function savePreferences(prefs: Preferences) {
 export const paste = () => desktop ? readText() : navigator.clipboard.readText()
 export const copy = (text: string) => desktop ? writeText(text) : navigator.clipboard.writeText(text)
 export async function exportText(text: string, filename = 'output.txt', bytes?: Uint8Array) {
-  if (desktop) return invoke<boolean>('export_text', { text: bytes ? '' : text, filename, bytes: bytes ? Array.from(bytes) : null })
+  if (desktop) return invoke<boolean>('export_text', bytes ?? new TextEncoder().encode(text), {
+    headers: { 'x-export-name': filename },
+  })
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([bytes ? new Uint8Array(bytes) : text], { type: bytes ? 'application/octet-stream' : 'text/plain' }))
   link.download = filename
@@ -68,6 +70,7 @@ export async function setGlobal(active: boolean, show: () => void) {
   })
 }
 
+export const cancelChecksums = () => invoke<void>('cancel_hash')
 export const selectChecksums = () => invoke<[string, string[]] | null>('hash_file')
 
 export async function saveQR(svg: string, download: boolean, asSvg: boolean) {

@@ -7,6 +7,7 @@ if ! command -v cargo >/dev/null; then
   curl -fsSL https://sh.rustup.rs -o /workspace/.toolbox/rustup.sh
   sh /workspace/.toolbox/rustup.sh -y --profile minimal --no-modify-path --default-toolchain stable
 fi
+rustup component add clippy
 
 # The Cloud image has no system installer. Resolve against the installed
 # Debian package database and extract signed repository packages locally.

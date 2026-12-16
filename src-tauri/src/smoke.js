@@ -39,7 +39,14 @@
     if (step === 'send') document.querySelector('nav [aria-label="Text Workspace"]')?.click()
     const send = document.querySelector('.panel-foot .primary')
     const shortcut = document.getElementById('global-shortcut')
-    if (step === 'send' && send && !send.disabled) {
+    // Previous performance launches may have dismissed the example.
+    if (step === 'send' && send?.disabled) {
+      const input = document.querySelector('[aria-label="Input editor"]')
+      if (input) {
+        input.focus()
+        document.execCommand('insertText', false, 'Project notes')
+      }
+    } else if (step === 'send' && send) {
       send.click()
       step = 'output'
     } else if (step === 'output' && document.querySelector('[aria-label="Output editor"]')?.textContent.includes('Project notes')) {
@@ -65,7 +72,11 @@
       step = 'finish'
     } else if (step === 'finish' && shortcut && !shortcut.disabled && !shortcut.checked) {
       clearInterval(timer)
-      window.__TAURI_INTERNALS__.invoke('interface_verified')
+      step = 'binary IPC'
+      const invoke = window.__TAURI_INTERNALS__.invoke
+      invoke('export_text', new Uint8Array([0, 127, 128, 255]), { headers: { 'x-export-name': 'decoded.bin' } })
+        .then(ok => ok ? invoke('interface_verified') : invoke('smoke_timeout', { step, tool: 'export' }))
+        .catch(() => invoke('smoke_timeout', { step, tool: 'export' }))
     }
   }, 100)
 })()

@@ -6,7 +6,12 @@ test.beforeEach(async ({ page, context, baseURL }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const external: string[] = []
   await context.route('**/*', route => {
-    if (new URL(route.request().url()).origin === baseURL) return route.continue()
+    const url = new URL(route.request().url())
+    if (url.origin === baseURL) {
+      // Resolve bundled lazy chunks from disk just as Tauri does, even offline.
+      if (/^\/assets\/[\w.-]+$/.test(url.pathname)) return route.fulfill({ path: 'dist' + url.pathname })
+      return route.continue()
+    }
     external.push(route.request().url())
     return route.abort()
   })
@@ -520,4 +525,57 @@ test('Large Unicode file transformations keep full output and leave preferences 
   await expect(page.locator('.preview')).toHaveCount(2)
   expect((await download(page)).toString()).toBe(text)
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('私密')
+})
+
+test('lazy Home, keyboard navigation, reduced motion and worker cancellation', async ({ page }) => {
+  const loaded = () => page.evaluate(() => performance.getEntriesByType('resource').map(e => e.name))
+  expect((await loaded()).join(' ')).not.toMatch(/Workspace-|worker-/)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const search = page.getByLabel('Search tools')
+  await search.fill('regex')
+  await search.press('ArrowDown')
+  const row = page.locator('nav button').first()
+  await expect(row).toBeFocused()
+  await expect(row).toHaveCSS('transition-duration', '0s')
+  await row.press('ArrowUp')
+  await expect(search).toBeFocused()
+  await search.press('Enter')
+  await expect(page.locator('h1')).toHaveText('Regex Playground')
+  await page.getByLabel('Pattern').fill('^(a+)+$')
+  const worker = page.waitForEvent('worker')
+  await upload(page, 'a'.repeat(40000) + '!')
+  const started = await worker
+  const closed = new Promise<void>(resolve => started.once('close', () => resolve()))
+  await button(page, 'Cancel').click()
+  await closed
+  await expect(page.locator('.feedback')).toHaveText('Waiting for input')
+  await button(page, 'Load sample').click()
+  await expect(page.locator('.feedback')).toContainText('3 matches')
+  await expect.poll(() => page.workers().length).toBe(0)
+})
+
+test('large table preview mounts one page and exports the full dataset', async ({ page }) => {
+  await open(page, 'Mock Data Generator')
+  await page.getByLabel('Quantity').fill('500')
+  await button(page, 'Generate').click()
+  await expect(page.locator('tbody tr')).toHaveCount(25)
+  await button(page, 'Next').click()
+  await expect(page.locator('.paging')).toContainText('26–50 of 100')
+  expect(JSON.parse((await download(page)).toString())).toHaveLength(500)
+})
+
+test('oversized keyboard paste keeps the draft and shortcuts usable', async ({ page }) => {
+  await open(page, 'JSON Formatter')
+  await button(page, 'Load sample').click()
+  const editor = page.getByLabel('Input editor')
+  await expect(editor).toContainText('Atlas')
+  await editor.evaluate(el => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', 'x'.repeat(2097153))
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+  })
+  await expect(page.getByRole('alert')).toContainText('Paste exceeds')
+  await expect(editor).toContainText('Atlas')
+  await page.keyboard.press('Control+k')
+  await expect(page.getByLabel('Search commands')).toBeFocused()
 })

@@ -3,13 +3,11 @@ import * as babel from 'prettier/plugins/babel'
 import * as estree from 'prettier/plugins/estree'
 import * as html from 'prettier/plugins/html'
 import * as postcss from 'prettier/plugins/postcss'
-import { format as sqlFormat } from 'sql-formatter'
 import { parse, parseFragment, type DefaultTreeAdapterTypes } from 'parse5'
 import { parse as parseCss } from 'postcss'
 import * as scss from 'postcss-scss'
 import type { Job, Result } from './tools'
 
-const dialects = { PostgreSQL: 'postgresql', MySQL: 'mysql', SQLite: 'sqlite', MariaDB: 'mariadb', 'SQL Server': 'transactsql' } as const
 const languages: Record<string, [string, string]> = {
   JavaScript: ['babel', 'js'], TypeScript: ['babel-ts', 'ts'], JSX: ['babel', 'jsx'], TSX: ['babel-ts', 'tsx'],
   HTML: ['html', 'html'], CSS: ['css', 'css'], SCSS: ['scss', 'scss'],
@@ -61,18 +59,6 @@ export async function code({ id, input, options: o }: Job): Promise<Result> {
   if (input.length > 2097152) throw new Error('Code exceeds the workspace limit.')
   const useTabs = o.indent === '\t'
   const tabWidth = useTabs ? 2 : o.indent.length
-  if (id === 'sql') {
-    try {
-      const output = sqlFormat(input, {
-        language: dialects[o.dialect as keyof typeof dialects], tabWidth, useTabs,
-        keywordCase: o.casing.toLowerCase() as 'upper' | 'lower' | 'preserve',
-      })
-      return { output, extension: 'sql', status: 'Formatted · ' + o.dialect }
-    } catch (error) {
-      const position = String(error).match(/line \d+.*?col(?:umn)? \d+/i)?.[0]
-      throw new Error('SQL syntax error' + (position ? ' at ' + position : '') + '. Check the dialect, quotes and parentheses.')
-    }
-  }
   const [parser, extension] = languages[id === 'script' ? o.script : o.styles]
   if (o.mode === 'Format' && (!/^\d+$/.test(o.width) || +o.width < 20 || +o.width > 320)) throw new Error('Use a width of 20–320 columns.')
   try {

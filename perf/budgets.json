@@ -1,0 +1,23 @@
+{
+  "entryBytes": 480000,
+  "totalBytes": 6250000,
+  "hosts": {
+    "Windows": {
+      "stable": false,
+      "installerBytes": 330000000,
+      "first": 1500, "warm": 750, "search": 50, "type": 50, "switch": 100,
+      "idle_cpu": 1, "minimized_cpu": 0.5, "idle_rss": 150
+    },
+    "Darwin": {
+      "stable": false,
+      "installerBytes": 6500000,
+      "first": 1500, "warm": 750, "search": 50, "type": 50, "switch": 100,
+      "idle_cpu": 1, "minimized_cpu": 0.5, "idle_rss": 150
+    },
+    "Linux": {
+      "stable": false,
+      "first": 1500, "warm": 750, "search": 50, "type": 50, "switch": 100,
+      "idle_cpu": 1, "idle_rss": 150
+    }
+  }
+}

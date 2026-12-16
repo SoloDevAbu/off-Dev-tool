@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { formatSql } from './sql'
 import { expect, test } from 'vitest'
 import { code } from './code'
 import { convert } from './data'
@@ -32,10 +33,10 @@ test.each(['HTML','CSS','SCSS'])('safe formatting and minification of %s', async
 })
 
 test.each(['PostgreSQL', 'MySQL', 'SQLite', 'MariaDB', 'SQL Server'])('SQL %s', async dialect => {
-  const result = await code(job('sql', "select '東京' from t where id in (select id from x)", 'Format', { dialect }))
+  const result = await formatSql(job('sql', "select '東京' from t where id in (select id from x)", 'Format', { dialect }))
   expect(result.output.match(/SELECT/g)).toHaveLength(2)
   expect(result.output).toContain("'東京'")
-  await expect(code(job('sql', 'select (1', 'Format', { dialect }))).rejects.toThrow()
+  await expect(formatSql(job('sql', 'select (1', 'Format', { dialect }))).rejects.toThrow()
 })
 
 test('XML keeps mixed content, namespaces, attributes, comments and preserved space', () => {

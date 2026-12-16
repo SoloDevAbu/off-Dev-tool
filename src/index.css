@@ -327,3 +327,8 @@ nav .row:has(span) { height: auto; min-height: 34px; padding-block: 4px; }
 .md-preview :is(.hljs-string,.hljs-attr) { color: var(--mint); }
 .md-preview :is(.hljs-title,.hljs-number) { color: var(--orange); }
 .md-preview .hljs-comment { color: var(--muted); }
+
+.cancel { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
