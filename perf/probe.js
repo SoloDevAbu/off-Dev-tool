@@ -14,7 +14,7 @@
   await wait(() => find('.tile'))
   await frame()
   await report('home')
-  await new Promise(resolve => setTimeout(resolve, 7000))
+  await new Promise(resolve => setTimeout(resolve, 16000))
   await report('minimize')
   await frame()
   const samples = {}

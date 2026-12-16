@@ -69,6 +69,9 @@ def launch(log, duration):
         try:
             elapsed = int(until(' home').split()[0]) - start
             time.sleep(1.5)
+            initial = resources(app.pid, existing)
+            # WebKit can still be warming up in the first observation window.
+            time.sleep(4.5)
             idle = resources(app.pid, existing)
             minimized = None
             if until((' minimized', ' unsupported')).endswith(' minimized'):
@@ -91,7 +94,7 @@ def launch(log, duration):
                 raise RuntimeError(f'WebView probe failed: {events()}')
             samples = json.loads(events()[-1].split(' ', 1)[1])
             assert len(samples['switch']) >= 29
-            return dict(startup=elapsed, idle=idle, minimized=minimized, history=history, **samples)
+            return dict(startup=elapsed, initial=initial, idle=idle, minimized=minimized, history=history, **samples)
         finally:
             if app.poll() is None:
                 app.kill()
@@ -107,7 +110,7 @@ def benchmark():
             print('Launch', i + 1, runs[-1]['startup'], 'ms', flush=True)
     summary = dict(host=platform.system(), arch=platform.machine(), first=runs[0]['startup'],
                    warm=median(r['startup'] for r in runs[1:]), binary=binary.stat().st_size)
-    for key in ('idle', 'minimized'):
+    for key in ('initial', 'idle', 'minimized'):
         for metric in ('cpu', 'rss'):
             values = [r[key][metric] for r in runs if r[key]]
             summary[key + '_' + metric] = median(values) if values else None

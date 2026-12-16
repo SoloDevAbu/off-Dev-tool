@@ -28,7 +28,7 @@ Set `SOAK_SECONDS=1800` for each benchmark for the long run. The browser repeate
 ## What is measured
 
 - The desktop probe uses release optimization and a test-only command. It measures process launch to the Home tiles and a rendering opportunity including IPC. First launch is a cold-start proxy. Hosted machines do not allow reliable disk-cache clearing. The warm statistic is the median of three subsequent launches. Native input, search and navigation use synthetic events until a rendering opportunity and a visible DOM change. For each launch compare first visits and repeat visits to every workspace. Sample execution is timed separately in the browser. These measurements exclude hardware input and display latency.
-- CPU is summed user and system time as a percentage of one logical core over a four-second interval after startup settling. RAM is summed resident memory in MiB over the application and descendants including the webview. Shared pages can count more than once. On macOS the sampler includes newly appearing WebKit XPC services. Reused or inaccessible helpers can be missed and unrelated new helpers can affect attribution. Inspect the process names. A missing measurement is not zero.
+- CPU is summed user and system time as a percentage of one logical core over four-second intervals. Keep the initial sample starting 1.5 seconds after Home for comparison with the v1.3 baseline. Use the second window starting about 10 seconds after Home for the idle budget. RAM is summed resident memory in MiB over the application and descendants including the webview. Shared pages can count more than once. On macOS the sampler includes newly appearing WebKit XPC services. Reused or inaccessible helpers can be missed and unrelated new helpers can affect attribution. Inspect the process names. A missing measurement is not zero.
 - The browser benchmark serves only local production assets from disk through Playwright interception with the network offline. Home bytes are the unique assets loaded on Home. Total bytes include deferred assets. Home timings include test routing and frame scheduling. Browser heap is the renderer's JS heap after explicit collection, distinct from native RSS. The scroll test counts 60 requested frames. Refresh rate, rendering mode and CI load affect results.
 - A synthetic 1 MiB text file is processed, and 10, 50 and 100 MiB text files must be rejected. Hashing must accept all four sizes, with SHA-256 checked against Node crypto. Timings begin after constructing each file. The recorded maximum frame gap samples browser responsiveness. Browser hashes use the streaming fallback. Native Rust uses a separate 256 KiB stream with cancellation between reads.
 - The installer byte count refers to the uncompressed installer file. The Windows NSIS package carries the offline WebView2 installer. The release smoke executable has extra instrumentation. The ordinary installer is built separately, downloaded, byte-compared and verified with an executable header check or hdiutil.
@@ -39,14 +39,21 @@ The comparison reference is the merged v1.3.0 application at 9fd72e9. Commits d4
 
 | Production browser assets in Linux Cloud | Before | After |
 | --- | ---: | ---: |
-| Home, bytes | 5,684,504 | about 417,000 |
+| Home, bytes | 5,684,504 | 416,466 |
 | Total dist, bytes | 5,858,007 | 5,678,327 |
+| Collected JS heap on Home, bytes | 4,992,652 | 3,153,520 |
+| Median of five browser Home loads, ms | 609 | 193 |
+| 100 MiB SHA-256 end-to-end, ms | 1,365 | 1,880 |
+
+These are consecutive local runs without a concurrent build. The single file timing includes the debounce and observation delay and was slower. All four digest fixtures matched, with the 100 MiB run recording a 17 ms maximum sampled frame gap in both builds. Repeat before drawing throughput conclusions.
+
+A temporary build with 71 extra synthetic metadata entries across seven additional categories increased the 29-tile catalog to 100 tiles. In the same headless browser the Home payload went from 416,466 to 441,782 bytes, collected JS heap from 3.15 to 3.56 MB, and median Home load across seven visits from 143 to 175 ms. The longest of ten search and clear events was 27 ms for either catalog. Neither started a worker on Home. This measures discovery, rendering and search, not the cost of future tool code. The fixtures are excluded from the application.
 
 The first optimized 30-minute Chromium run completed 474 all-tool cycles and 474 repeat file imports in 1,800.8 seconds. At the first sample after five minutes and the last sample, collected JS heap was 9,930,372 and 10,295,160 bytes, with 944 DOM nodes, 244 listeners and zero workers at both snapshots. No external requests were observed. The long run preceded the final table, native export and keyboard-paste refinements. Repeat it on significant changes. One run cannot exclude leaks on other hosts.
 
 | Area | Finding and change |
 | --- | --- |
-| Startup and shell | Inline workers made the entry script 5.06 MB. Load a shared workspace route on demand, keep metadata cheap, defer the search index and use a map for lookup. Memoize navigation and line counts, use a stable shortcut subscription and respect reduced motion. Home cards and metadata still scale with the catalog. Recheck a synthetic 100-tool catalog before claiming a constant startup cost. |
+| Startup and shell | Inline workers made the entry script 5.06 MB. Load a shared workspace route on demand, keep metadata cheap, defer the search index and use a map for lookup. Memoize navigation and line counts, use a stable shortcut subscription and respect reduced motion. Home cards and metadata still scale with the catalog. Repeat the synthetic catalog check when discovery or Home changes. |
 | JSON Formatter and Compare, Base64, URL, JWT, UUID | Keep parsing and generation in a worker. Transfer decoded buffers, reject large text before editing, page generated values and replace JWT polling with an expiry deadline. |
 | Password, random strings, ULID, QR, HMAC and hashes | Keep generators and cryptography off the render thread. Stream files and stop obsolete work. Export raw bytes through the existing allowlisted native dialog. No arbitrary paths. |
 | Mock data and password strength | Load Faker and password dictionaries only in their own workers. Page tables and retain original generated records for format changes. |
