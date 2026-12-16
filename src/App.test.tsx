@@ -1,3 +1,4 @@
+import { emptySession, leaveSession } from './session'
 import { describe, expect, test } from 'vitest'
 import { defaults, readPreferences, savePreferences } from './platform'
 import { findTool, search, tools } from './registry'
@@ -17,4 +18,17 @@ describe('tool catalog', () => {
 test('preferences discard removed tools and invalid settings', async () => {
   await savePreferences({ ...defaults, favorites: ['editor', 'missing'], theme: 'unknown', ratio: 134 })
   expect(await readPreferences()).toMatchObject({ favorites: ['editor'], theme: 'dark', ratio: 75 })
+})
+
+
+test('bounded result cache keeps drafts, generated values and the most recent derived result', () => {
+  const output = 'x'.repeat(2500000)
+  const draft = { ...emptySession, input: 'user draft', output, result: { output } }
+  const generated = { ...draft, result: { output, ids: ['generated'] } }
+  const sessions = leaveSession({ json: draft, yaml: draft, password: generated }, 'json')
+  expect(sessions.yaml).toMatchObject({ input: 'user draft', output: '', request: -1 })
+  expect(sessions.yaml.result).toBeUndefined()
+  expect(sessions.json).toBe(draft)
+  expect(sessions.password).toBe(generated)
+  expect(leaveSession(sessions, 'missing')).toBe(sessions)
 })

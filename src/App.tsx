@@ -1,5 +1,5 @@
 import { initial } from './engine/options'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffectEvent, useMemo, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   House, ArrowRight, ChevronRight, Clock3, Columns2, Command, Keyboard, PanelLeft, RotateCcw,
   Rows2, Search, Settings2, Settings as Cog, ShieldCheck, ChevronDown, SquareTerminal,
@@ -7,11 +7,13 @@ import {
 } from 'lucide-react'
 import { categories, findTool, search, tools, upcoming, type Entry } from './registry'
 import { defaults, desktop, mod, readPreferences, savePreferences, setGlobal, type Preferences } from './platform'
-import { Workspace, emptySession, type Session } from './components/Workspace'
+import { emptySession, leaveSession, type Session } from './session'
 import { Palette, type Command as Action } from './components/Palette'
 import { EditorOptions, Settings, themes } from './components/Settings'
 import { IconButton, Modal, Notice } from './components/ui/common'
 import { Button } from './components/ui/button'
+
+const Workspace = lazy(() => import('./components/Workspace').then(m => ({ default: m.Workspace })))
 
 type Popup = 'palette' | 'shortcuts' | 'options' | 'reset' | null
 const primary = 'editor'
@@ -32,6 +34,7 @@ function useMedia(query: string) {
 
 export function App() {
   const [prefs, set] = useState(defaults)
+  const savedPrefs = useRef(defaults)
   const [loaded, setLoaded] = useState(false)
   const [page, setPage] = useState('home')
   const [data, setData] = useState<Record<string, Session>>({})
@@ -61,6 +64,7 @@ export function App() {
     }).then(saved => {
       if (!current) return
       setData({ [primary]: { ...emptySession, input: saved.sampleDismissed ? '' : findTool(primary)?.sample ?? '' } })
+      savedPrefs.current = saved
       set(saved)
       setLoaded(true)
       if (desktop && saved.global) {
@@ -74,7 +78,9 @@ export function App() {
     return () => { current = false }
   }, [])
   useEffect(() => {
-    if (loaded) savePreferences(prefs).catch(() => notify('Preferences could not be saved.', true))
+    if (!loaded || prefs === savedPrefs.current) return
+    savedPrefs.current = prefs
+    savePreferences(prefs).catch(() => notify('Preferences could not be saved.', true))
   }, [loaded, prefs])
   useEffect(() => {
     document.documentElement.dataset.theme = prefs.theme === 'system' ? (light ? 'light' : 'dark') : prefs.theme
@@ -96,10 +102,11 @@ export function App() {
   function navigate(id: string) {
     setFull('')
     setNotice(undefined)
+    if (page !== id && active) setData(prev => leaveSession(prev, page))
     setPage(id)
     setDrawer(false)
     setQuery('')
-    if (findTool(id)) update({ recent: [id, ...prefs.recent.filter(item => item !== id)].slice(0, 8) })
+    if (findTool(id) && prefs.recent[0] !== id) update({ recent: [id, ...prefs.recent.filter(item => item !== id)].slice(0, 8) })
   }
   function run() {
     if (!active) return
@@ -149,22 +156,22 @@ export function App() {
     ] : []),
   ].map(action => ({ ...action, keys: action.keys && mod + '+' + action.keys }))
 
-  useEffect(() => {
-    function handle(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !popup) { setDrawer(false); setFull('') }
-      if (event.isComposing || event.altKey || event.shiftKey || !(event.metaKey || event.ctrlKey)) return
-      if (event.key.toLowerCase() === 'k') {
-        event.preventDefault()
-        show(popup === 'palette' ? null : 'palette')
-      } else if (!popup) {
-        const action = actions.find(item => item.keys.toLowerCase() === (mod + '+' + event.key).toLowerCase())
-        if (action) { event.preventDefault(); action.run() }
-      }
+  const shortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key === 'Escape' && !popup) { setDrawer(false); setFull('') }
+    if (event.isComposing || event.altKey || event.shiftKey || !(event.metaKey || event.ctrlKey)) return
+    if (event.key.toLowerCase() === 'k') {
+      event.preventDefault()
+      show(popup === 'palette' ? null : 'palette')
+    } else if (!popup) {
+      const action = actions.find(item => item.keys.toLowerCase() === (mod + '+' + event.key).toLowerCase())
+      if (action) { event.preventDefault(); action.run() }
     }
+  })
+  useEffect(() => {
+    const handle = (event: KeyboardEvent) => shortcut(event)
     window.addEventListener('keydown', handle, true)
     return () => window.removeEventListener('keydown', handle, true)
-  })
-  if (!loaded) return null
+  }, [])
 
   function row(id: string, title: string, Icon: LucideIcon, soon = false) {
     return <button key={id} className="row" disabled={soon} title={title + (soon ? ' · Coming soon' : '')}
@@ -173,7 +180,31 @@ export function App() {
     </button>
   }
   function entry(item: Entry) { return row(item.id, item.title, item.icon, !findTool(item.id)) }
-  const matches = search(query)
+  const matches = useMemo(() => search(query), [query])
+  const navigation = useMemo(() => (
+      <nav onKeyDown={event => {
+        if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
+        event.preventDefault()
+        const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')]
+        const index = buttons.indexOf(event.target as HTMLButtonElement)
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 :
+          index + (event.key === 'ArrowUp' ? -1 : 1)
+        if (next < 0 && searchBox.current) searchBox.current.focus()
+        else buttons.at(next % buttons.length)?.focus()
+      }}>
+        {query && !slim ? <><h3>Search results</h3>{matches.map(entry)}
+          {!matches.length && <p>No tools found</p>}</> : <>
+          {row('home', 'Home', House)}
+          {row('favorites', 'Favorites', Star)}
+          {row('recent', 'Recent', Clock3)}
+          {categories.map(category => <div key={category}>
+            <h3>{category}</h3>{tools.filter(tool => tool.category === category).map(entry)}
+          </div>)}
+          {!!upcoming.length && <h3>Coming soon</h3>}{upcoming.map(entry)}
+        </>}
+      </nav>
+  ), [page, query, slim, prefs.recent, matches])
+  if (!loaded) return null
   const title = active?.title ?? ({ home: 'Home', favorites: 'Favorites', recent: 'Recent', settings: 'Settings' }[page])
   const close = () => show(null)
   const ids = page === 'favorites' ? prefs.favorites : prefs.recent
@@ -207,22 +238,15 @@ export function App() {
           value={query} onChange={event => setQuery(event.target.value)}
           onKeyDown={event => {
             if (event.key === 'Escape') setQuery('')
+            if (event.key === 'ArrowDown') {
+              event.preventDefault()
+              document.querySelector<HTMLButtonElement>('nav button:enabled')?.focus()
+            }
             if (event.key === 'Enter' && matches[0] && findTool(matches[0].id)) navigate(matches[0].id)
           }} />
           {query ? <IconButton label="Clear search" icon={X} onClick={() => setQuery('')} /> : <kbd>{mod} P</kbd>}
         </div>}
-      <nav>
-        {query && !slim ? <><h3>Search results</h3>{matches.map(entry)}
-          {!matches.length && <p>No tools found</p>}</> : <>
-          {row('home', 'Home', House)}
-          {row('favorites', 'Favorites', Star)}
-          {row('recent', 'Recent', Clock3)}
-          {categories.map(category => <div key={category}>
-            <h3>{category}</h3>{tools.filter(tool => tool.category === category).map(entry)}
-          </div>)}
-          {!!upcoming.length && <h3>Coming soon</h3>}{upcoming.map(entry)}
-        </>}
-      </nav>
+      {navigation}
       <div className="bottom">{row('settings', 'Settings', Cog)}</div>
     </aside>
     <main>
@@ -262,8 +286,10 @@ export function App() {
           <Button onClick={() => show('reset')}><RotateCcw />Reset</Button>
           <IconButton label="Workspace settings" icon={Settings2} onClick={() => show('options')} />
         </div>
+        <Suspense fallback={<div className="empty" role="status">Opening workspace…</div>}>
         <Workspace key={page} tool={active} prefs={prefs} setPrefs={update} data={session}
           edit={edit} notify={notify} run={run} narrow={narrow} full={full} setFull={setFull} />
+        </Suspense>
       </> : <div className="page">
         {page === 'home' ? <div className="home">
           <h2>Developer tools</h2>

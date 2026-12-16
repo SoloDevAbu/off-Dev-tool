@@ -1,0 +1,77 @@
+# Performance acceptance
+
+Keep the desktop responsive while preserving local-only processing, exact results and unsaved work. Every change needs cost and regression evidence. This applies to refactors and new tools.
+
+## Reproduce
+
+From the project root use the environment in README.md, a frozen pnpm install and locked Rust dependencies. In Cloud source `scripts/cloud-env.sh`. Install Clippy with `rustup component add clippy`. The process sampler uses Python 3.12 and psutil 7.2.2 (BSD, test-only). Install it in your test environment with `python -m pip install psutil==7.2.2`.
+
+Run sequentially. Vite recreates dist and Tauri embeds its contents.
+
+```sh
+pnpm test
+pnpm test:rust
+cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets --features native-smoke -- -D warnings
+pnpm test:e2e
+pnpm perf:browser
+pnpm test:native
+pnpm tauri build --ci --features native-smoke --config src-tauri/smoke.conf.json --no-bundle
+python perf/native.py
+python -B -m unittest discover -s perf
+python perf/check.py
+```
+
+In Cloud prefix the native smoke command and the Python native probe with `bash scripts/cloud-native.sh`. Use `python3` on hosts where needed. Keep the native test window visible, unobstructed and on an isolated desktop. Xvfb without a window manager cannot measure a true minimized state. The separate smoke identifier avoids touching the production preference store. Never distribute a build with native-smoke enabled. Build normal packages as described in README.md.
+
+Set `SOAK_SECONDS=1800` for each benchmark for the long run. The browser repeatedly visits every tool, loads samples and imports a file each cycle. The last native launch repeatedly runs every sample and returns Home while the sampler tracks CPU and RSS. Use only synthetic data. Results in `test-results/performance/` contain timing, size and resource counts. The suite does not record user inputs.
+
+## What is measured
+
+- The desktop probe uses release optimization and a test-only command. It measures process launch to the Home tiles and a rendering opportunity including IPC. First launch is a cold-start proxy. Hosted machines do not allow reliable disk-cache clearing. The warm statistic is the median of three subsequent launches. Native input, search and navigation use synthetic events until a rendering opportunity and a visible DOM change. For each launch compare first visits and repeat visits to every workspace. Sample execution is timed separately in the browser. These measurements exclude hardware input and display latency.
+- CPU is summed user and system time as a percentage of one logical core over a four-second interval after startup settling. RAM is summed resident memory in MiB over the application and descendants including the webview. Shared pages can count more than once. On macOS the sampler includes newly appearing WebKit XPC services. Reused or inaccessible helpers can be missed and unrelated new helpers can affect attribution. Inspect the process names. A missing measurement is not zero.
+- The browser benchmark serves only local production assets from disk through Playwright interception with the network offline. Home bytes are the unique assets loaded on Home. Total bytes include deferred assets. Home timings include test routing and frame scheduling. Browser heap is the renderer's JS heap after explicit collection, distinct from native RSS. The scroll test counts 60 requested frames. Refresh rate, rendering mode and CI load affect results.
+- A synthetic 1 MiB text file is processed, and 10, 50 and 100 MiB text files must be rejected. Hashing must accept all four sizes, with SHA-256 checked against Node crypto. Timings begin after constructing each file. The recorded maximum frame gap samples browser responsiveness. Browser hashes use the streaming fallback. Native Rust uses a separate 256 KiB stream with cancellation between reads.
+- The installer byte count refers to the uncompressed installer file. The Windows NSIS package carries the offline WebView2 installer. The release smoke executable has extra instrumentation. The ordinary installer is built separately, downloaded, byte-compared and verified with an executable header check or hdiutil.
+
+## Phase 5.1 audit
+
+The comparison reference is the merged v1.3.0 application at 9fd72e9. Commits d43fb74 and c8b2f1b add baseline probes without changing the production tool implementations. [Baseline workflow](https://github.com/SoloDevAbu/off-Dev-tool/actions/runs/49842707165) and [PR measurements](https://github.com/SoloDevAbu/off-Dev-tool/pull/7) keep host-specific observations separate from budgets.
+
+| Production browser assets in Linux Cloud | Before | After |
+| --- | ---: | ---: |
+| Home, bytes | 5,684,504 | about 417,000 |
+| Total dist, bytes | 5,858,007 | 5,678,327 |
+
+The first optimized 30-minute Chromium run completed 474 all-tool cycles and 474 repeat file imports in 1,800.8 seconds. At the first sample after five minutes and the last sample, collected JS heap was 9,930,372 and 10,295,160 bytes, with 944 DOM nodes, 244 listeners and zero workers at both snapshots. No external requests were observed. The long run preceded the final table, native export and keyboard-paste refinements. Repeat it on significant changes. One run cannot exclude leaks on other hosts.
+
+| Area | Finding and change |
+| --- | --- |
+| Startup and shell | Inline workers made the entry script 5.06 MB. Load a shared workspace route on demand, keep metadata cheap, defer the search index and use a map for lookup. Memoize navigation and line counts, use a stable shortcut subscription and respect reduced motion. Home cards and metadata still scale with the catalog. Recheck a synthetic 100-tool catalog before claiming a constant startup cost. |
+| JSON Formatter and Compare, Base64, URL, JWT, UUID | Keep parsing and generation in a worker. Transfer decoded buffers, reject large text before editing, page generated values and replace JWT polling with an expiry deadline. |
+| Password, random strings, ULID, QR, HMAC and hashes | Keep generators and cryptography off the render thread. Stream files and stop obsolete work. Export raw bytes through the existing allowlisted native dialog. No arbitrary paths. |
+| Mock data and password strength | Load Faker and password dictionaries only in their own workers. Page tables and retain original generated records for format changes. |
+| JS/TS, HTML/CSS, SQL and XML | Separate the SQL worker from Prettier, load grammars by language, and keep XML validation and formatting in the data worker. JS and style formatting still share locally bundled plugins. |
+| JSON to/from YAML, CSV and XML, HTML entities | Keep parsers off the UI thread. Bound tabular previews to 25 mounted rows per page and 100 data rows in total. |
+| Regex, text comparison, cases, line operations, JSONPath, schema and Markdown | Separate Markdown highlighting from the text worker and load sanitization on demand. Keep schema compilation isolated. Enforce deadlines and reject stale replies. |
+| Memory, IPC and disk | Destroy editors on unmount and workers on completion, cancellation or navigation. Coalesce preference writes in the native store. Keep an approximate four-million-unit budget for recoverable results, evicting least recently used results first. Unsaved drafts, manually retained outputs and non-repeatable generations are exempt. Reset releases session references. This is not a whole-process memory cap. |
+
+Most worker computations have a 15-second limit, text tools five seconds and regex 1.2 seconds. File streams are cancellable without a fixed time limit. Worker text output is capped at 16,777,216 UTF-16 units before transfer. See README.md for narrower tool limits. Avoid background polling, unbounded queues or loading implementations in registry modules.
+
+The dependency review checked 164 production frontend packages and 261 Rust runtime packages across both target trees against bundled notices. The two frontend packages with multiple versions, entities and argparse, are transitive. Forcing incompatible parser versions is unwarranted. Keep the unmodified MPL component source links and license texts. No application dependency was added for this audit. The frozen install, pnpm audit and the locked RustSec comparison at advisory-db e6a4960 found no affected versions in the checked ranges. Repeat the review on upgrades.
+
+## Regression policy
+
+The Desktop workflow runs short checks on pull requests and main pushes. Weekly and manual runs add 30 minutes each for Chromium and native usage on both target hosts. Download `performance-TARGET` for raw JSON, `checks-TARGET` for screenshots and logs, and `installer-TARGET` for the installer. PR reports must include the exact commit, comparison baseline, OS and architecture, before/after results, limitations, security and licensing changes, and links to the evidence.
+
+| Metric | Initial engineering target |
+| --- | --- |
+| First / warm startup | under 1,500 / 750 ms |
+| Idle / minimized CPU | below 1% / near zero (0.5% observation threshold) |
+| Idle process tree | under 150 MiB where achievable |
+| Loaded switch / search / typing | under 100 / 50 / 50 ms |
+| Scrolling | 60 FPS where supported |
+| External requests and workers left on Home | zero |
+
+- Hard checks cover unexpected network activity, incorrect hashes, uncleared workers, structural growth during the browser soak, and reviewed byte budgets. Home has a 480,000-byte ceiling and dist has a 6,250,000-byte ceiling. Windows x64 and Apple Silicon installer budgets are 330,000,000 and 6,500,000 bytes respectively.
+- For sustained browser runs, skip the first five minutes. Fail if all three final samples exceed the highest of the first three settled samples by over 8 MiB of collected heap, 500 nodes or 50 listeners. Flag persistent native RSS growth over 64 MiB for inspection.
+- Native timings and resource use initially warn per platform. Compare medians and tails across at least five independent successful runs on the same runner image and architecture. Establish host-specific limits from those measurements, explain target misses and obtain review before enabling each host's stable flag in perf/budgets.json. Once stable, three separate launches and the aggregate median must exceed a limit by over 35% to block CI. An isolated first launch remains advisory. Never auto-update budgets or discard slow runs. Preserve artifacts when investigating a regression.

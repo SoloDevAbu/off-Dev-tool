@@ -1,3 +1,4 @@
+import { memo, useState } from 'react'
 import { fields, type Options } from '../engine/options'
 import type { Result } from '../engine/tools'
 
@@ -73,14 +74,29 @@ export function UtilityFields({ id, o, change, toolbar }: Props) {
   </div>
 }
 
-export function Preview({ result }: { result: Result }) {
+function Records({ rows }: { rows: string[][] }) {
+  const [page, setPage] = useState(0)
+  const offset = page * 25
+  return <>
+    {rows.length > 26 && <div className="paging">
+      <button disabled={!page} onClick={() => setPage(page - 1)}>Previous</button>
+      {offset + 1}–{Math.min(offset + 25, rows.length - 1)} of {rows.length - 1}
+      <button disabled={offset + 26 >= rows.length} onClick={() => setPage(page + 1)}>Next</button>
+    </div>}
+    <div className="records" key={page}><table>
+      <thead><tr>{rows[0].map((name, i) => <th key={i}>{name}</th>)}</tr></thead>
+      <tbody>{rows.slice(offset + 1, offset + 26).map((row, i) =>
+        <tr key={i}>{row.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)}</tbody>
+    </table></div>
+  </>
+}
+
+export const Preview = memo(function Preview({ result }: { result: Result }) {
   if (result.svg) return <div className="qr-preview"><img alt="QR preview" src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(result.svg)} /></div>
-  if (result.rows) return <div className="records"><table>
-    <thead><tr>{result.rows[0].map(name => <th key={name}>{name}</th>)}</tr></thead>
-    <tbody>{result.rows.slice(1).map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)}</tbody>
-  </table></div>
+  const rows = result.rows ?? result.table
+  if (rows) return <Records rows={rows} />
   return <div className="analysis">
     <h3>{result.status}</h3><meter min={0} max={5} low={3} high={4} optimum={5} value={(result.rating ?? 0) + 1} />
     {result.details?.map((line, i) => <p key={i}>{line}</p>)}
   </div>
-}
+})

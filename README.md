@@ -132,3 +132,11 @@ Each runner uploads checks-TARGET and installer-TARGET. The job downloads the in
 ## Third-party software
 
 [Third-party notices](THIRD_PARTY_NOTICES.txt) accompany desktop bundles. They group identical license texts with package versions and include source links for unmodified MPL components. Use the committed lockfiles. When dependencies change, review licenses and advisories, regenerate notices for production dependencies and check the bundle resources.
+
+## Performance and responsiveness
+
+[PERFORMANCE.md](PERFORMANCE.md) describes the benchmark commands, release probes, limits and review policy. Run `pnpm build` followed by `pnpm perf:browser` for a local offline check. Results are saved in `test-results/performance/`. Run `cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets --features native-smoke -- -D warnings` for the Rust lint gate.
+
+Use **Cancel** during processing to stop a calculation or file digest. Press ↓ from sidebar search to move through matches, then Enter to open one. Home and End jump to the ends of the list. The application respects the system reduced-motion preference. CSV and mock data previews show up to 25 rows at a time. Exports still contain the full dataset.
+
+The desktop application resolves editor and worker assets from the local Tauri bundle on demand. Browser development uses a local Vite server for these assets. Playwright can also resolve production chunks directly from disk with networking disabled. Manual and weekly Desktop runs include sustained browser and native tests. Pull requests get shorter checks. Download the performance archives alongside each platform's installer and test reports.

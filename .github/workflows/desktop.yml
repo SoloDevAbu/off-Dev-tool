@@ -4,6 +4,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '23 4 * * 1'
 
 permissions:
   contents: read
@@ -23,7 +25,9 @@ jobs:
             bundle: dmg
             installer: src-tauri/target/release/bundle/dmg/*.dmg
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 110
+    env:
+      SOAK_SECONDS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1800' || '0' }}
     defaults:
       run:
         shell: bash
@@ -36,6 +40,8 @@ jobs:
           node-version: 24
       - uses: pnpm/action-setup@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - name: Verify native host and install dependencies
         run: |
           rustc -vV | grep -Fx 'host: ${{ matrix.target }}'
@@ -50,6 +56,8 @@ jobs:
         run: node perf/browser.mjs 2>&1 | tee test-results/browser-perf.log
       - name: Rust tests
         run: pnpm test:rust 2>&1 | tee test-results/rust.log
+      - name: Rust Clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets --features native-smoke -- -D warnings
       - name: Native webview interaction
         run: pnpm test:native 2>&1 | tee test-results/native.log
       - uses: actions/setup-python@v5
@@ -69,6 +77,10 @@ jobs:
             echo "$size" > test-results/performance/installer-bytes.txt
             echo "::notice title=Installer bytes::$size"
           done
+      - name: Check performance budgets
+        run: |
+          python -B -m unittest discover -s perf
+          python perf/check.py
       - name: Show desktop errors in PR checks
         if: failure()
         run: |
@@ -89,6 +101,11 @@ jobs:
         with:
           name: checks-${{ matrix.target }}
           path: test-results/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-${{ matrix.target }}
+          path: test-results/performance/
       - name: Download published installer for verification
         uses: actions/download-artifact@v5
         with:

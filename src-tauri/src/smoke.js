@@ -65,7 +65,11 @@
       step = 'finish'
     } else if (step === 'finish' && shortcut && !shortcut.disabled && !shortcut.checked) {
       clearInterval(timer)
-      window.__TAURI_INTERNALS__.invoke('interface_verified')
+      step = 'binary IPC'
+      const invoke = window.__TAURI_INTERNALS__.invoke
+      invoke('export_text', new Uint8Array([0, 127, 128, 255]), { headers: { 'x-export-name': 'decoded.bin' } })
+        .then(ok => ok ? invoke('interface_verified') : invoke('smoke_timeout', { step, tool: 'export' }))
+        .catch(() => invoke('smoke_timeout', { step, tool: 'export' }))
     }
   }, 100)
 })()

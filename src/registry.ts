@@ -24,8 +24,10 @@ export const tools = Object.values(modules).sort((a, b) => (a.order ?? 100) - (b
 export const categories = [...new Set(tools.map(tool => tool.category))]
 export const upcoming: Entry[] = []
 const catalog = [...tools, ...upcoming]
-const index = new Fuse(catalog, { keys: ['title', 'keywords', 'category'], threshold: 0.36 })
+const byId = new Map(tools.map(tool => [tool.id, tool]))
+let index: Fuse<Entry> | undefined
+const searchIndex = () => index ??= new Fuse(catalog, { keys: ['title', 'keywords', 'category'], threshold: 0.36 })
 export const search = (query: string) => query.trim()
-  ? index.search(query.trim()).map(result => result.item)
+  ? searchIndex().search(query.trim()).map(result => result.item)
   : catalog
-export const findTool = (id: string) => tools.find(tool => tool.id === id)
+export const findTool = (id: string) => byId.get(id)

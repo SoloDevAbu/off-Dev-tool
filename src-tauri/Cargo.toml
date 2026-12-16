@@ -22,3 +22,6 @@ custom-protocol = ["tauri/custom-protocol"]
 
 [profile.dev]
 debug = 0
+
+[profile.release]
+strip = "symbols"

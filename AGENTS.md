@@ -23,3 +23,12 @@ Use the existing checkout. Cloud tasks are isolated. Create a worktree only on e
 - Maintain the deadlines for text.worker.ts and schema.worker.ts. Keep Ajv compilation isolated from the webview and do not enable schema network loaders. Keep JSONPath limited to the RFC interpreter.
 - Disable raw HTML and remote resources in Markdown. Sanitize preview and exported HTML with the same DOMPurify allowlist. Test worker timeouts and recovery, Unicode offsets, local schema imports and unsafe content in the browser.
 - Cover the text engines in src/engine/text.test.tsx and update the native sample verification when adding new tools.
+
+## Performance acceptance for every phase and refactor
+
+- Follow [PERFORMANCE.md](PERFORMANCE.md). Include performance evidence in every pull request. Report the host, baseline, measurements, meaningful changes, missed targets and gaps. Keep budgets under review. Never relax them or update baselines simply to pass a test.
+- Keep discovery metadata cheap. Load tool implementations, grammars and large dependencies only when needed. Keep only the active workspace mounted. Tear down listeners, timers, editors, workers and native tasks on navigation or supersession.
+- Keep heavy work off the UI thread. Debounce live edits, reject stale messages, support cancellation, stream files where possible and enforce input, output, runtime and preview bounds. Preserve unsaved edits and non-repeatable results.
+- Avoid unnecessary CPU, memory, disk and battery use, especially while idle, hidden or minimized. No background polling for inactive tools. Keep private inputs in session memory and bundle all runtime assets locally.
+- Review cost, maintenance, security, commercial use and redistribution terms before adding any dependency. Maintain notices. Use synthetic benchmark data and keep diagnostics out of production builds.
+- Every new feature needs relevant automated performance coverage. Run existing regression tests and performance checks, including the native tree on target platforms. Investigate failures and document unavailable measurements. Keep sustained testing enabled.

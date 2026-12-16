@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { ArrowRight, ArrowRightToLine, ArrowLeftFromLine, Clipboard, Copy, Download, FileOutput, GripVertical, Maximize2, Minimize2, Trash2, Upload } from 'lucide-react'
+import { memo, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { ArrowRight, ArrowRightToLine, ArrowLeftFromLine, Clipboard, Copy, Download, FileOutput, GripVertical, Maximize2, Minimize2, Trash2, Upload, X } from 'lucide-react'
 import { Editor } from './Editor'
 import { Button } from './ui/button'
 import { IconButton } from './ui/common'
@@ -8,35 +8,20 @@ import { copy, exportText, mod, paste, type Preferences } from '../platform'
 import type { Tool } from '../registry'
 import { initial, type Options } from '../engine/options'
 import type { Result } from '../engine/tools'
-import { desktop, selectChecksums, saveQR } from '../platform'
+import { desktop, cancelChecksums, selectChecksums, saveQR } from '../platform'
 import { UtilityFields, Preview } from './UtilityFields'
-import MockEngine from '../engine/mock.worker?worker&inline'
-import StrengthEngine from '../engine/strength.worker?worker&inline'
-import CodeEngine from '../engine/code.worker?worker&inline'
-import DataEngine from '../engine/data.worker?worker&inline'
-import { sanitize } from '../engine/sanitize'
-import TextEngine from '../engine/text.worker?worker&inline'
-import SchemaEngine from '../engine/schema.worker?worker&inline'
-import NativeSchemaEngine from '../engine/schema.worker?worker'
-import Engine from '../engine/worker?worker&inline'
+import MockEngine from '../engine/mock.worker?worker'
+import StrengthEngine from '../engine/strength.worker?worker'
+import CodeEngine from '../engine/code.worker?worker'
+import DataEngine from '../engine/data.worker?worker'
+import SqlEngine from '../engine/sql.worker?worker'
+import MarkdownEngine from '../engine/markdown.worker?worker'
+import TextEngine from '../engine/text.worker?worker'
+import SchemaEngine from '../engine/schema.worker?worker'
+import Engine from '../engine/worker?worker'
 
-export interface Session {
-  input: string
-  second: string
-  output: string
-  revision: number
-  request: number
-  file?: Uint8Array
-  source?: File
-  digests?: string[]
-  options?: Options
-  result?: Result
-  error?: string
-}
-export const emptySession: Session = {
-  input: '', second: '', output: '', revision: 0, request: 0,
-  file: undefined, source: undefined, digests: undefined, options: undefined, result: undefined, error: undefined,
-}
+import type { Session } from '../session'
+
 interface Props {
   tool: Tool
   data: Session
@@ -51,13 +36,25 @@ interface Props {
 }
 
 function Expiry({ seconds }: { seconds: number }) {
-  const [now, setNow] = useState(Date.now)
+  const [expired, setExpired] = useState(() => Date.now() >= seconds * 1000)
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [])
-  return <strong>{now >= seconds * 1000 ? 'Expired' : 'Not expired'}</strong>
+    let timer: ReturnType<typeof setTimeout>
+    function check() {
+      const remaining = seconds * 1000 - Date.now()
+      setExpired(remaining <= 0)
+      if (remaining > 0) timer = setTimeout(check, Math.min(remaining, 2147483647))
+    }
+    check()
+    return () => clearTimeout(timer)
+  }, [seconds])
+  return <strong>{expired ? 'Expired' : 'Not expired'}</strong>
 }
+
+const Counts = memo(function Counts({ value }: { value: string }) {
+  let lines = value ? 1 : 0
+  for (let i = value.indexOf('\n'); i !== -1; i = value.indexOf('\n', i + 1)) lines++
+  return <><span>{lines} {lines === 1 ? 'line' : 'lines'}</span><span>·</span><span>{value.length} chars</span></>
+})
 
 function IdList({ ids, copyOne, noun }: { noun: string; ids: string[]; copyOne: (id: string) => void }) {
   const [index, setIndex] = useState(0)
@@ -95,6 +92,9 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
   const secure = hash || tool.id === 'hmac'
   const form = (generate && tool.id !== 'uuid') || tool.id === 'strength' || ['Wi-Fi','Contact'].includes(options.mode)
   const [reading, setReading] = useState(false)
+  const hashing = useRef(false)
+  const latest = useRef(data)
+  latest.current = data
   const encodeFile = tool.id === 'base64' && options.mode === 'Encode'
   const jsonOutput = ['jwt', 'json', 'compare'].includes(tool.id) || options.mode === 'Parse URL'
   const generation = useRef(0)
@@ -106,7 +106,7 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
 
   // A fresh worker per debounced operation lets us cancel a large parse on edit.
   useEffect(() => {
-    if (!request || !tool.modes) return
+    if (!request || !tool.modes || reading) return
     let worker: Worker | undefined
     let deadline: ReturnType<typeof setTimeout> | undefined
     let cancelled = false
@@ -118,17 +118,22 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
         edit({ ...clear, error })
       }
       try {
-        const Processor = schema ? (desktop ? NativeSchemaEngine : SchemaEngine) : tool.engine === 'text' ? TextEngine :
+        const Processor = schema ? SchemaEngine : markdown ? MarkdownEngine :
+          tool.id === 'sql' ? SqlEngine : tool.engine === 'text' ? TextEngine :
           tool.engine === 'code' ? CodeEngine : tool.engine === 'data' ? DataEngine :
           tool.id === 'mock' ? MockEngine : tool.id === 'strength' ? StrengthEngine : Engine
         worker = new Processor()
-        if (tool.engine === 'text') deadline = setTimeout(() => fail('Execution timed out. Simplify the expression or reduce input.'),
-          tool.id === 'regex' ? 1200 : 5000)
-        worker.onmessage = ({ data: response }: MessageEvent<Result & { error?: string }>) => {
+        if (!data.source) deadline = setTimeout(() => fail('Execution timed out. Simplify the expression or reduce input.'),
+          tool.id === 'regex' ? 1200 : tool.engine === 'text' ? 5000 : 15000)
+        worker.onmessage = async ({ data: response }: MessageEvent<Result & { error?: string }>) => {
           if (cancelled) return
           clearTimeout(deadline)
           if (markdown && !response.error) {
-            try { response.output = sanitize(response.output) }
+            try {
+              const { sanitize } = await import('../engine/sanitize')
+              if (cancelled) return
+              response.output = sanitize(response.output)
+            }
             catch { return fail('Unable to sanitize this preview.') }
           }
           if (response.error) edit({ ...clear, error: response.error })
@@ -139,7 +144,7 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
       } catch { fail('Could not start processing.') }
     }, request < 0 ? 230 : 0)
     return () => { cancelled = true; clearTimeout(timer); clearTimeout(deadline); worker?.terminate() }
-  }, [request, input, second, data.options, data.file, data.source, data.digests, data.revision, tool])
+  }, [request, reading, input, second, data.options, data.file, data.source, data.digests, data.revision, tool])
 
   function update(values: Partial<Session>) {
     if (!tool.modes) return edit(values)
@@ -165,24 +170,45 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
     } else update({ options: next })
   }
   function changeText(text: string, right: boolean, replace = false) {
+    if (reading) setReading(false)
     generation.current++
     update({ ...(right ? { second: text } : { input: text, file: undefined, source: undefined, digests: undefined }),
       revision: data.revision + Number(replace) })
   }
+  function cancelReading() {
+    generation.current++
+    setReading(false)
+  }
+  useEffect(() => {
+    if (!reading) return
+    return () => {
+      if (hashing.current) void cancelChecksums().catch(() => {})
+      hashing.current = false
+    }
+  }, [reading])
+  useEffect(() => { setReading(false) }, [data.revision])
+
   async function pickHash() {
     const token = ++generation.current
+    hashing.current = true
     setReading(true)
     try {
       const selected = await selectChecksums()
-      if (token === generation.current && selected) update({ input: selected[0], digests: selected[1], revision: data.revision + 1 })
-    } catch { notify('Unable to read file.', true) }
-    finally { setReading(false) }
+      if (token === generation.current && selected) update({ options: latest.current.options, input: selected[0], digests: selected[1], revision: data.revision + 1 })
+    } catch { if (token === generation.current) notify('Unable to read file.', true) }
+    finally {
+      if (token === generation.current) {
+        hashing.current = false
+        setReading(false)
+      }
+    }
   }
   async function load(right: boolean, item?: File) {
     const token = ++generation.current
+    if (reading) setReading(false)
     try {
-      if (item && hash) return update({ input: item.name, source: item, revision: data.revision + 1 })
-      if (item && item.size > limit) throw new Error()
+      if (item && hash) return update({ input: item.name, source: item, digests: undefined, revision: data.revision + 1 })
+      if (item && (item.size > limit || !item.size)) throw new Error()
       if (item && encodeFile) {
         const bytes = new Uint8Array(await item.arrayBuffer())
         if (!bytes.length) throw new Error()
@@ -233,7 +259,7 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
         dangerouslySetInnerHTML={{ __html: result.output }} />
       if (right && tool.engine === 'text' && result && !value && !compare) return <div className="empty">Empty result</div>
       if (!right && form) return <UtilityFields id={tool.id} o={options} change={configure} />
-      if (right && options.table && result?.table) return <Preview result={{ ...result, rows: result.table }} />
+      if (right && options.table && result?.table) return <Preview result={result} />
       if (right && (result?.svg || result?.rows || result?.details)) return <Preview result={result} />
       if (!right && generate) return <div className="empty">
         <tool.icon /><h3>UUID {options.version}</h3>
@@ -253,6 +279,7 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
         <pre>{value.slice(0, 8000)}</pre>
       </div>
       return <Editor key={editable ? data.revision : 'output'} value={value}
+        onLimit={() => notify('Paste exceeds the 2,097,152 character limit. The input was kept.', true)}
         onChange={editable ? text => changeText(text, right) : undefined}
         label={name + ' editor'} marks={unified && right ? result?.unifiedMarks : result?.marks?.[Number(right)]} syntax={syntax}
         wrap={prefs.wrap} numbers={prefs.numbers} plain={!!tool.modes || prefs.plain.includes(tool.id)} />
@@ -261,11 +288,11 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
       <div className="panel-head">
         <h2><Mark />{name}</h2>
         {editable && !generate && !form && <>
-          <Button disabled={reading} title={hash ? 'Hash file contents' : encodeFile ? 'Encode a binary or text file' : 'Import text file'} onClick={() => {
+          {reading ? <Button title="Cancel file processing" onClick={cancelReading}><X />Cancel</Button> : <Button title={hash ? 'Hash file contents' : encodeFile ? 'Encode a binary or text file' : 'Import text file'} onClick={() => {
             if (desktop && hash) return void pickHash()
             target.current = right
             file.current?.click()
-          }}><Upload />{reading ? 'Reading…' : 'Import'}</Button>
+          }}><Upload />Import</Button>}
           <Button title="Paste" onClick={() => load(right)}><Clipboard />Paste</Button>
         </>}
         {markdown && !right && <IconButton icon={Download} label="Export Markdown" disabled={!input}
@@ -288,8 +315,7 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
       {schema && right && !!result?.report?.length && <ul className="schema-report" aria-label="Validation errors">
         {result.report.map((line, i) => <li key={i}>{line}</li>)}</ul>}
       <div className="panel-foot">
-        {!generate && !form && !hasFile && !result?.svg && !(compare && right) && <><span>{value ? value.split('\n').length : 0} {value && !value.includes('\n') ? 'line' : 'lines'}</span>
-          <span>·</span><span>{value.length} chars</span></>}
+        {!generate && !form && !hasFile && !result?.svg && !(compare && right) && <Counts value={value} />}
         {!right ? <Button className="ml-auto" variant="primary" disabled={!canRun}
           title={mod + '+Enter'} onClick={run}><span>{generate && result && tool.id !== 'uuid' ? 'Regenerate' : tool.id === 'qr' ? 'Create QR' : options.mode}</span><ArrowRight /></Button> :
           compare && !unified ? <div className="ml-auto flex items-center">
@@ -306,7 +332,7 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
       loadSchema={text => changeText(text, true, true)} />}
     {data.error ? <div className="feedback invalid" role="alert">{data.error}</div> :
       tool.modes && <div className={result?.status?.includes('Mismatch') || result?.report?.length ? 'feedback invalid' : 'feedback'} role="status" >
-        {request ? 'Processing…' : summary ? <>
+        {reading ? 'Reading file…' : request ? <>Processing…<button className="cancel" onClick={() => edit(clear)}>Cancel</button></> : summary ? <>
           <span className="added">{summary.added} added</span><span className="removed">{summary.removed} removed</span>
           <span className="modified">{summary.modified} modified</span>
           {!summary.added && !summary.removed && !summary.modified && 'Identical'}
