@@ -1,6 +1,6 @@
 # Development instructions
 
-Use the existing checkout. Cloud tasks are isolated. Create a worktree only on explicit request. V1.1 covers fourteen tools and the text workspace. Keep Phase 4 disabled until approved. Do not merge or publish without explicit authorization.
+Use the existing checkout. Cloud tasks are isolated. Create a worktree only on explicit request. V1.2 covers 22 tools and the text workspace. Keep Phase 5 disabled until approved. Do not merge or publish without explicit authorization.
 
 - Read README.md for commands. In Codex Cloud run `source scripts/cloud-env.sh` from the repository root in every shell. Run `bash scripts/cloud-setup.sh` for missing dependencies.
 - Use pnpm and Cargo with the committed lockfiles. Review license, maintenance and advisories before adding dependencies. Keep shadcn/ui components local.
@@ -15,4 +15,7 @@ Use the existing checkout. Cloud tasks are isolated. Create a worktree only on e
 
 - Use Web Crypto for password and token randomness and HMAC, RustCrypto for desktop file checksums, and maintained libraries for other cryptographic primitives. Never log or persist secrets. Keep the native file picker inside the Rust command and stream bounded chunks.
 - Keep mock data and password analysis in their dedicated bundled workers. Update local dictionary notices and source attributions with dependency changes. Use only synthetic samples in CI.
-- Test security vectors, rejection cases and Unicode in src/engine/utilities.test.tsx. Check browser and native samples for all fourteen tools. Download the checks artifacts to review the captured PNGs.
+- Test security vectors, rejection cases and Unicode in src/engine/utilities.test.tsx. Check browser and native samples for all 22 tools. Download the checks artifacts to review the captured PNGs.
+
+- Route code formatting and data conversion through the local code and data workers. Keep plugin imports static for offline use. Add tests in src/engine/formatters.test.tsx and tests/tools.spec.ts. Maintain the native export filename allowlist when adding new extensions.
+- Preserve JSON numeric tokens before conversion. Reject ambiguous or unsupported mappings and explain lossy ones. Keep DTDs and custom XML entities disabled. Render encoded or decoded data only as text. Keep CSV formula warnings visible without rewriting user data.

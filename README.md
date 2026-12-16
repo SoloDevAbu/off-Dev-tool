@@ -1,4 +1,4 @@
-# Offline Developer Toolbox 1.1.0
+# Offline Developer Toolbox 1.2.0
 
 A local desktop workspace for Windows x64 and Apple Silicon. Open a tool from Home, choose **Load sample** to try it with example data, or import your own input. The original text workspace remains available for unmodified text and Markdown.
 
@@ -19,6 +19,22 @@ A local desktop workspace for Windows x64 and Apple Silicon. Open a tool from Ho
 | QR Code Generator | Encode text, HTTP(S) URLs, Wi-Fi details or a vCard. Choose 128–2,048 pixels, contrast and correction level. Copy a PNG image or export PNG or SVG. Anyone able to scan a Wi-Fi code can read its credentials. |
 | ULID Generator | Generate up to 10,000 standard or batch-monotonic identifiers. Validate one ULID to read its UTC timestamp. |
 | Password Strength Checker | Analyze up to 256 UTF-16 units with local common and English dictionaries. Estimates use 10 online guesses per second and 10 billion offline guesses per second. These rates are illustrative and do not predict an individual compromise. |
+| JS & TS Formatter | Format JavaScript, TypeScript, JSX and TSX with bundled Prettier plugins. Select language, indentation, print width, quote preference and semicolon style. |
+| HTML & CSS Formatter | Format HTML, CSS or SCSS with Prettier. Minify conservatively with parse5 and PostCSS. Only structural whitespace is targeted. HTML inline text, CSS values and comments stay intact. SCSS remains SCSS. |
+| SQL Formatter | Select PostgreSQL, MySQL, SQLite, MariaDB or SQL Server. Set indentation and keyword capitalization. Queries are never executed. |
+| XML Formatter | Format, minify or validate with namespace-aware checks. DTDs and entity declarations are blocked. Formatting checks parsed content before returning output. |
+| JSON ↔ YAML | Convert a single YAML 1.2 document. Preserve raw JSON numeric tokens and check the round trip on JSON export to YAML. Tags, anchors, aliases, merge keys, non-string keys and non-JSON floating-point forms are rejected. Comments and presentation styles are lost in JSON. |
+| JSON ↔ CSV | Convert a nonempty array of records or rows. Use commas, tabs, pipes or semicolons. Choose headers, JSON cells, dotted nested keys or strict rejection. Arrays inside records remain JSON cells. Preview up to 100 rows, 30 columns and 500 characters per cell. Export includes all supported cells. |
+| JSON ↔ XML | Use one root key, repeated sibling elements for arrays, @_ for attributes and #text for element content. Enable namespace prefixes or strip them. Namespace declarations are retained when needed. |
+| HTML Entities | Encode named, decimal or hexadecimal references and decode mixed references. Results appear as text and never run as HTML. |
+
+### Conversion safety
+
+Choose the conversion direction before entering data or use **Reverse conversion** to move the current output into the input and switch directions. Formatting and syntax feedback do not replace a compiler, schema validator or database engine. SQL validation covers errors detected by the formatter. HTML minification only removes indentation between selected block elements. Review whitespace-sensitive changes before saving.
+
+- CSV lacks native types. Fields import as strings. A missing field can become an empty string and headerless records lose their keys. The app warns about possible spreadsheet formulas and leaves the cells unchanged. Import untrusted CSV as text with formula evaluation disabled.
+- XML cannot always distinguish strings, numbers, single-item arrays or empty objects. XML conversion may omit comments and instructions or regroup mixed content and siblings. Use the XML formatter to preserve document structure. With formatting, whitespace-only lines between elements are treated as indentation unless protected by xml:space. Unsupported content changes produce an error.
+- JSON converter inputs must have unique keys. YAML parsing and XML validation limit nesting to 128 levels. XML allows up to 100,000 elements. CSV allows up to 500,000 cells.
 
 Generators use rejection sampling with Web Crypto for passwords and random strings. The length range is 1–4,096 Unicode code points with a minimum of one per selected group. Limit batches to 10,000 values and one million characters total. Password entropy accounts for the selected groups. The labels use thresholds of 40, 64 and 96 bits. Password strength analysis uses a separate zxcvbn guessability model.
 
@@ -74,10 +90,10 @@ Run these sequentially because Vite recreates dist and Tauri embeds it.
 
 | Command | Scope |
 | --- | --- |
-| `pnpm test` | All six tool engines, precision, Unicode, errors, large values, registry and preferences |
-| `pnpm test:rust` | Locked Rust tests of the local window configuration |
+| `pnpm test` | All 22 tool engines, precision, Unicode, errors, large values, registry and preferences |
+| `pnpm test:rust` | Locked Rust tests of the local window configuration and streamed digests |
 | `pnpm test:e2e` | Type check, production build, Chromium preview on port 4173, offline behavior, privacy, navigation, editor actions, files, preferences and screenshots |
-| `pnpm test:native` | Isolated smoke build, all fourteen tools in the native webview and global shortcut registration cycle |
+| `pnpm test:native` | Isolated smoke build, all 22 tools in the native webview and global shortcut registration cycle |
 | `pnpm tauri build --ci --no-bundle` | Optimized host executable |
 
 In Cloud run `bash scripts/cloud-native.sh pnpm test:native`. Playwright writes JUnit results and screenshots under test-results and retains traces for failed cases.

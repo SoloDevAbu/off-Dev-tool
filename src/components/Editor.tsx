@@ -8,7 +8,27 @@ import type { Mark } from '../engine/json'
 import { foldGutter, foldKeymap, HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { tags } from '@lezer/highlight'
 
+import { javascript } from '@codemirror/lang-javascript'
+import { css } from '@codemirror/lang-css'
+import { sass } from '@codemirror/lang-sass'
+import { html } from '@codemirror/lang-html'
+import { sql, PostgreSQL, MySQL, SQLite, MariaSQL, MSSQL } from '@codemirror/lang-sql'
+import { xml } from '@codemirror/lang-xml'
+import { yaml } from '@codemirror/lang-yaml'
+
+const languages: Record<string, () => ReturnType<typeof json>> = {
+  JSON: json, JavaScript: javascript, TypeScript: () => javascript({ typescript: true }),
+  JSX: () => javascript({ jsx: true }), TSX: () => javascript({ jsx: true, typescript: true }),
+  HTML: html, CSS: css, SCSS: sass, XML: xml, YAML: yaml,
+  PostgreSQL: () => sql({ dialect: PostgreSQL }), MySQL: () => sql({ dialect: MySQL }),
+  SQLite: () => sql({ dialect: SQLite }), MariaDB: () => sql({ dialect: MariaSQL }),
+  'SQL Server': () => sql({ dialect: MSSQL }),
+}
+
 const colors = HighlightStyle.define([
+  { tag: [tags.keyword, tags.tagName, tags.typeName], color: 'var(--accent)' },
+  { tag: [tags.comment, tags.meta], color: 'var(--muted)' },
+  { tag: [tags.attributeName, tags.className], color: 'var(--blue)' },
   { tag: tags.propertyName, color: 'var(--blue)' },
   { tag: tags.string, color: 'var(--mint)' },
   { tag: tags.number, color: 'var(--orange)' },
@@ -21,17 +41,17 @@ const colors = HighlightStyle.define([
 ])
 const highlights = new Compartment()
 const options = new Compartment()
-function extensions(wrap: boolean, numbers: boolean, plain: boolean, jsonMode: boolean) {
+function extensions(wrap: boolean, numbers: boolean, plain: boolean, syntax: string) {
   return [
     wrap ? EditorView.lineWrapping : [],
     numbers ? lineNumbers() : [],
-    jsonMode ? [json(), foldGutter(), keymap.of(foldKeymap), syntaxHighlighting(colors)] :
+    languages[syntax] ? [languages[syntax](), foldGutter(), keymap.of(foldKeymap), syntaxHighlighting(colors)] :
       plain ? [] : [markdown(), syntaxHighlighting(colors)],
   ]
 }
 
 interface Props {
-  jsonMode?: boolean
+  syntax?: string
   marks?: Mark[]
   label?: string
   value: string
@@ -41,7 +61,7 @@ interface Props {
   plain: boolean
 }
 
-export function Editor({ jsonMode = false, marks, label, value, onChange, wrap, numbers, plain }: Props) {
+export function Editor({ syntax = '', marks, label, value, onChange, wrap, numbers, plain }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const initialValue = useRef(value)
   const editor = useRef<EditorView | null>(null)
@@ -71,8 +91,8 @@ export function Editor({ jsonMode = false, marks, label, value, onChange, wrap, 
     }
   }, [value, editable])
   useLayoutEffect(() => {
-    editor.current!.dispatch({ effects: options.reconfigure(extensions(wrap, numbers, plain, jsonMode)) })
-  }, [wrap, numbers, plain, jsonMode])
+    editor.current!.dispatch({ effects: options.reconfigure(extensions(wrap, numbers, plain, syntax)) })
+  }, [wrap, numbers, plain, syntax])
   useLayoutEffect(() => {
     const view = editor.current!
     const ranges = (marks ?? []).filter(mark => mark.to <= view.state.doc.length).map(mark =>

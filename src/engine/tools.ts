@@ -15,6 +15,9 @@ export interface Job {
   digests?: string[]
 }
 export interface Result {
+  extension?: string
+  warning?: string
+  table?: string[][]
   rows?: string[][]
   exports?: Record<string, string>
   svg?: string
