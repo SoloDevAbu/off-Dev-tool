@@ -2,7 +2,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { LazyStore } from '@tauri-apps/plugin-store'
 import { register, unregister } from '@tauri-apps/plugin-global-shortcut'
-import { readText, writeText } from '@tauri-apps/plugin-clipboard-manager'
+import { readText, writeText, writeImage } from '@tauri-apps/plugin-clipboard-manager'
 import { findTool } from './registry'
 
 export const desktop = isTauri()
@@ -66,4 +66,26 @@ export async function setGlobal(active: boolean, show: () => void) {
     await win.setFocus()
     show()
   })
+}
+
+export const selectChecksums = () => invoke<[string, string[]] | null>('hash_file')
+
+export async function saveQR(svg: string, download: boolean, asSvg: boolean) {
+  if (download && asSvg) return exportText(svg, 'qr.svg')
+  const image = new Image()
+  image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+  await image.decode()
+  const canvas = document.createElement('canvas')
+  canvas.width = image.naturalWidth
+  canvas.height = image.naturalHeight
+  canvas.getContext('2d')!.drawImage(image, 0, 0)
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob(value => value ? resolve(value) : reject(), 'image/png'))
+  if (!download && !desktop) await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+  else {
+    const bytes = new Uint8Array(await blob.arrayBuffer())
+    if (download) return exportText('', 'qr.png', bytes)
+    await writeImage(bytes)
+  }
+  return true
 }

@@ -8,6 +8,10 @@ import { copy, exportText, mod, paste, type Preferences } from '../platform'
 import type { Tool } from '../registry'
 import { initial, type Options } from '../engine/options'
 import type { Result } from '../engine/tools'
+import { desktop, selectChecksums, saveQR } from '../platform'
+import { UtilityFields, Preview } from './UtilityFields'
+import MockEngine from '../engine/mock.worker?worker&inline'
+import StrengthEngine from '../engine/strength.worker?worker&inline'
 import Engine from '../engine/worker?worker&inline'
 
 export interface Session {
@@ -17,13 +21,15 @@ export interface Session {
   revision: number
   request: number
   file?: Uint8Array
+  source?: File
+  digests?: string[]
   options?: Options
   result?: Result
   error?: string
 }
 export const emptySession: Session = {
   input: '', second: '', output: '', revision: 0, request: 0,
-  file: undefined, options: undefined, result: undefined, error: undefined,
+  file: undefined, source: undefined, digests: undefined, options: undefined, result: undefined, error: undefined,
 }
 interface Props {
   tool: Tool
@@ -47,7 +53,7 @@ function Expiry({ seconds }: { seconds: number }) {
   return <strong>{now >= seconds * 1000 ? 'Expired' : 'Not expired'}</strong>
 }
 
-function IdList({ ids, copyOne }: { ids: string[]; copyOne: (id: string) => void }) {
+function IdList({ ids, copyOne, noun }: { noun: string; ids: string[]; copyOne: (id: string) => void }) {
   const [index, setIndex] = useState(0)
   const start = Math.min(index, Math.floor((ids.length - 1) / 50) * 50)
   return <div className="id-list">
@@ -56,8 +62,8 @@ function IdList({ ids, copyOne }: { ids: string[]; copyOne: (id: string) => void
       {start + 1}–{Math.min(start + 50, ids.length)} of {ids.length}
       <Button disabled={start + 50 >= ids.length} onClick={() => setIndex(start + 50)}>Next</Button>
     </div>}
-    {ids.slice(start, start + 50).map((id, i) => <div className="id-item" key={id}>
-      <code>{id}</code><IconButton label={'Copy UUID ' + (start + i + 1)} icon={Copy} onClick={() => copyOne(id)} />
+    {ids.slice(start, start + 50).map((id, i) => <div className="id-item" key={i}>
+      <code>{id}</code><IconButton label={'Copy ' + noun + ' ' + (start + i + 1)} icon={Copy} onClick={() => copyOne(id)} />
     </div>)}
   </div>
 }
@@ -74,6 +80,11 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
   const options = data.options ?? { ...initial, mode: tool.action }
   const compare = tool.id === 'compare'
   const generate = options.mode === 'Generate'
+  const hash = tool.id === 'hash'
+  const hasFile = !!(data.source || data.digests || data.file)
+  const secure = hash || tool.id === 'hmac'
+  const form = (generate && tool.id !== 'uuid') || tool.id === 'strength' || ['Wi-Fi','Contact'].includes(options.mode)
+  const [reading, setReading] = useState(false)
   const encodeFile = tool.id === 'base64' && options.mode === 'Encode'
   const jsonOutput = ['jwt', 'json', 'compare'].includes(tool.id) || options.mode === 'Parse URL'
   const generation = useRef(0)
@@ -90,28 +101,35 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
     const timer = setTimeout(() => {
       const fail = () => edit({ ...clear, error: 'Processing failed. Try a smaller input.' })
       try {
-        worker = new Engine()
+        const Processor = tool.id === 'mock' ? MockEngine : tool.id === 'strength' ? StrengthEngine : Engine
+        worker = new Processor()
         worker.onmessage = ({ data: response }: MessageEvent<Result & { error?: string }>) => {
           if (response.error) edit({ ...clear, error: response.error })
           else edit({ ...clear, output: response.output, result: response })
         }
         worker.onerror = fail
-        worker.postMessage({ id: tool.id, input, second, options, file: data.file })
+        worker.postMessage({ id: tool.id, input, second, options, file: data.file, source: data.source, digests: data.digests })
       } catch { fail() }
     }, request < 0 ? 230 : 0)
     return () => { clearTimeout(timer); worker?.terminate() }
-  }, [request, input, second, data.options, data.file, data.revision, tool])
+  }, [request, input, second, data.options, data.file, data.source, data.digests, data.revision, tool])
 
   function update(values: Partial<Session>) {
     if (!tool.modes) return edit(values)
     const next = { ...data, ...values }
     const settings = next.options ?? options
     const auto = settings.mode !== 'Generate' && (tool.id !== 'base64' || settings.automatic)
-    const ready = (next.file || next.input) && (!compare || next.second)
+    const ready = ['strength', 'hmac'].includes(tool.id) ? settings.secret :
+      hash || ['Contact', 'Wi-Fi'].includes(settings.mode) || ((next.file || next.input) && (!compare || next.second))
     edit({ ...clear, ...values, request: auto && ready ? -1 : 0 })
   }
   function configure(change: Partial<Options>) {
+    if (change.format || change.algorithm) change.expected = ''
+    if ((change.mode || change.security) && tool.id === 'qr') change.secret = ''
     const next = { ...options, ...change }
+    if (change.imageType) return edit({ options: next })
+    if (change.fileType && result?.exports) return edit({ options: next, output: result.exports[next.fileType],
+      result: { ...result, status: result.status?.replace(options.fileType, next.fileType) } })
     if (change.asJson !== undefined && result?.ids) {
       edit({ options: next, output: next.asJson ? JSON.stringify(result.ids, null, 2) : result.ids.join('\n') })
     } else if (change.mode && data.file) {
@@ -120,12 +138,22 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
   }
   function changeText(text: string, right: boolean, replace = false) {
     generation.current++
-    update({ ...(right ? { second: text } : { input: text, file: undefined }),
+    update({ ...(right ? { second: text } : { input: text, file: undefined, source: undefined, digests: undefined }),
       revision: data.revision + Number(replace) })
+  }
+  async function pickHash() {
+    const token = ++generation.current
+    setReading(true)
+    try {
+      const selected = await selectChecksums()
+      if (token === generation.current && selected) update({ input: selected[0], digests: selected[1], revision: data.revision + 1 })
+    } catch { notify('Unable to read file.', true) }
+    finally { setReading(false) }
   }
   async function load(right: boolean, item?: File) {
     const token = ++generation.current
     try {
+      if (item && hash) return update({ input: item.name, source: item, revision: data.revision + 1 })
       if (item && item.size > limit) throw new Error()
       if (item && encodeFile) {
         const bytes = new Uint8Array(await item.arrayBuffer())
@@ -143,8 +171,11 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
   }
   async function save(download: boolean, text = output) {
     try {
-      if (download) {
-        const name = compare ? 'comparison.json' : result?.bytes && !output ? 'decoded.bin' :
+      if (result?.svg) {
+        if (await saveQR(result.svg, download, options.imageType === 'SVG')) notify(download ? 'Image exported' : 'Image copied')
+      } else if (download) {
+        const name = result?.rows ? (options.fileType === 'JSON' ? 'output.json' : options.fileType === 'CSV' ? 'output.csv' : 'output.txt') :
+          compare ? 'comparison.json' : result?.bytes && !output ? 'decoded.bin' :
           jsonOutput || (generate && options.asJson) ? 'output.json' : 'output.txt'
         if (await exportText(text, name, result?.bytes)) notify('Output exported')
       } else {
@@ -160,16 +191,18 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
     const editable = !right || compare
     const Mark = right ? ArrowLeftFromLine : ArrowRightToLine
     const language = compare || tool.id === 'json' || (right && jsonOutput)
-    const canRun = !!input || generate
+    const canRun = !!input || generate || form || secure
     const oversized = value.length > 250000
     function body() {
+      if (!right && form) return <UtilityFields id={tool.id} o={options} change={configure} />
+      if (right && (result?.svg || result?.rows || result?.details)) return <Preview result={result} />
       if (!right && generate) return <div className="empty">
         <tool.icon /><h3>UUID {options.version}</h3>
         <p>Choose a quantity and generate locally.</p>
         <Button variant="outline" onClick={() => configure({ mode: 'Validate' })}>Validate a UUID</Button>
       </div>
-      if (!right && data.file) return <div className="empty"><Upload /><h3>{input}</h3><p>{data.file.length} bytes · File input</p></div>
-      if (right && result?.ids) return <IdList ids={result.ids} copyOne={id => save(false, id)} />
+      if (!right && hasFile) return <div className="empty"><Upload /><h3>{input}</h3><p>{data.file ? data.file.length + ' bytes · ' : ''}File input</p></div>
+      if (right && result?.ids) return <IdList noun={tool.id === 'uuid' ? 'UUID' : tool.id === 'ulid' ? 'ULID' : 'value'} ids={result.ids} copyOne={id => save(false, id)} />
       if (!editable && !value) return <div className="empty output-empty">
         <div className="paper"><FileOutput /></div>
         <h3>{result?.bytes ? 'Binary file ready' : 'No output yet'}</h3>
@@ -188,11 +221,12 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
     return <section aria-label={name} className="panel" hidden={!!full && full !== name}>
       <div className="panel-head">
         <h2><Mark />{name}</h2>
-        {editable && !generate && <>
-          <Button title={encodeFile ? 'Encode a binary or text file' : 'Import text file'} onClick={() => {
+        {editable && !generate && !form && <>
+          <Button disabled={reading} title={hash ? 'Hash file contents' : encodeFile ? 'Encode a binary or text file' : 'Import text file'} onClick={() => {
+            if (desktop && hash) return void pickHash()
             target.current = right
             file.current?.click()
-          }}><Upload />Import</Button>
+          }}><Upload />{reading ? 'Reading…' : 'Import'}</Button>
           <Button title="Paste" onClick={() => load(right)}><Clipboard />Paste</Button>
         </>}
         {!editable && <>
@@ -200,17 +234,18 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
           <Button title="Copy" disabled={!value} onClick={() => save(false)}><Copy />{generate ? 'Copy all' : 'Copy'}</Button>
         </>}
         <i />
-        {(!generate || right) && <IconButton icon={Trash2} label={'Clear ' + name.toLowerCase()} disabled={!value && !result?.bytes}
+        {(!(generate || form) || right) && <IconButton icon={Trash2} label={'Clear ' + name.toLowerCase()} disabled={!value && !result?.bytes}
           onClick={() => editable ? changeText('', right, true) : edit(clear)} />}
         <IconButton icon={full ? Minimize2 : Maximize2} label={(full ? 'Restore ' : 'Expand ') + name}
           onClick={() => setFull(full ? '' : name)} />
       </div>
+      {!right && secure && <UtilityFields id={tool.id} o={options} change={configure} />}
       {body()}
       <div className="panel-foot">
-        {!generate && !data.file && !(compare && right) && <><span>{value ? value.split('\n').length : 0} {value && !value.includes('\n') ? 'line' : 'lines'}</span>
+        {!generate && !form && !hasFile && !result?.svg && !(compare && right) && <><span>{value ? value.split('\n').length : 0} {value && !value.includes('\n') ? 'line' : 'lines'}</span>
           <span>·</span><span>{value.length} chars</span></>}
         {!right ? <Button className="ml-auto" variant="primary" disabled={!canRun}
-          title={mod + '+Enter'} onClick={run}><span>{options.mode}</span><ArrowRight /></Button> :
+          title={mod + '+Enter'} onClick={run}><span>{generate && result && tool.id !== 'uuid' ? 'Regenerate' : tool.id === 'qr' ? 'Create QR' : options.mode}</span><ArrowRight /></Button> :
           compare ? <div className="ml-auto flex items-center">
             <IconButton icon={Copy} disabled={!output} label="Copy comparison" onClick={() => save(false)} />
             <Button disabled={!output} onClick={() => save(true)}><Download />Export comparison</Button>
@@ -223,7 +258,7 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
   return <>
     {tool.modes && <ToolOptions tool={tool} options={options} change={configure} />}
     {data.error ? <div className="feedback invalid" role="alert">{data.error}</div> :
-      tool.modes && <div className="feedback" role="status">
+      tool.modes && <div className={result?.status?.includes('Mismatch') ? 'feedback invalid' : 'feedback'} role="status" >
         {request ? 'Processing…' : summary ? <>
           <span className="added">{summary.added} added</span><span className="removed">{summary.removed} removed</span>
           <span className="modified">{summary.modified} modified</span>
@@ -233,7 +268,7 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
       </div>}
     <div ref={container} className={'panels ' + (stacked ? 'stacked ' : '') + (full ? 'full' : '')}
       style={{ '--split': (drag ?? ratio) + '%', '--code-size': prefs.fontSize + 'px' } as CSSProperties}>
-    <input ref={file} type="file" hidden accept={encodeFile ? undefined : 'text/*,.md,.txt,.log,.csv,.json,.jwt,.b64'} onChange={event => {
+    <input ref={file} type="file" hidden accept={hash || encodeFile ? undefined : 'text/*,.md,.txt,.log,.csv,.json,.jwt,.b64'} onChange={event => {
       const item = event.target.files?.[0]
       event.target.value = ''
       if (item) load(target.current, item)

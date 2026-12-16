@@ -1,6 +1,14 @@
-import { processTool, type Job } from './tools'
+import { processTool } from './tools'
+import { handle } from './handler'
+import { generate } from './generate'
+import { qr } from './qr'
+import { security } from './security'
 
-self.onmessage = ({ data }: MessageEvent<Job>) => {
-  try { self.postMessage(processTool(data)) }
-  catch (error) { self.postMessage({ error: error instanceof Error ? error.message : 'Invalid input' }) }
-}
+handle(job => {
+  switch (job.id) {
+    case 'ulid': case 'password': case 'random': return generate(job.id, job.input, job.options)
+    case 'qr': return qr(job.input, job.options)
+    case 'hmac': case 'hash': return security(job)
+    default: return processTool(job)
+  }
+})

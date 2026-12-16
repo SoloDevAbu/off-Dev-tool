@@ -1,4 +1,4 @@
-import { CaseSensitive, ShieldCheck, type LucideIcon } from 'lucide-react'
+import { CaseSensitive, type LucideIcon } from 'lucide-react'
 import Fuse from 'fuse.js'
 
 export interface Entry {
@@ -23,7 +23,6 @@ export const tools = Object.values(modules).sort((a, b) => (a.order ?? 100) - (b
 export const categories = [...new Set(tools.map(tool => tool.category))]
 export const upcoming: Entry[] = [
   { id: 'text', title: 'Text Tools', icon: CaseSensitive, keywords: ['strings'] },
-  { id: 'crypto', title: 'Cryptography', icon: ShieldCheck, keywords: ['hash'] },
 ]
 const catalog = [...tools, ...upcoming]
 const index = new Fuse(catalog, { keys: ['title', 'keywords', 'category'], threshold: 0.36 })

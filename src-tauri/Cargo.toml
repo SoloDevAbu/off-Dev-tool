@@ -1,17 +1,20 @@
 [package]
 name = "offline-developer-toolbox"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+md-5 = "0.11"
+sha1 = "0.11"
+sha2 = "0.11"
 tauri-plugin-store = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-clipboard-manager = "2"
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["image-png"] }
 
 [features]
 native-smoke = []

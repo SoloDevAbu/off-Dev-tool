@@ -1,6 +1,6 @@
 # Development instructions
 
-Use the existing checkout. Cloud tasks are isolated. Create a worktree only on explicit request. V1.0 covers the six essential tools and text workspace. Keep Phase 3 disabled until approved. Do not merge or publish without explicit authorization.
+Use the existing checkout. Cloud tasks are isolated. Create a worktree only on explicit request. V1.1 covers fourteen tools and the text workspace. Keep Phase 4 disabled until approved. Do not merge or publish without explicit authorization.
 
 - Read README.md for commands. In Codex Cloud run `source scripts/cloud-env.sh` from the repository root in every shell. Run `bash scripts/cloud-setup.sh` for missing dependencies.
 - Use pnpm and Cargo with the committed lockfiles. Review license, maintenance and advisories before adding dependencies. Keep shadcn/ui components local.
@@ -12,3 +12,7 @@ Use the existing checkout. Cloud tasks are isolated. Create a worktree only on e
 - Keep CPU-heavy work in src/engine/worker.ts. Cancel stale operations, preserve exact JSON number tokens and keep validation messages independent of sensitive input. Treat decoded JWTs as untrusted.
 - Test valid, invalid, empty, large and Unicode cases in src/engine/tools.test.tsx. Exercise the production UI offline in tests/tools.spec.ts and the native samples in src-tauri/src/smoke.js.
 - Keep package.json, src-tauri/Cargo.toml, Cargo.lock and tauri.conf.json versions aligned. Update CHANGELOG.md and THIRD_PARTY_NOTICES.txt when applicable. Ensure the latter is included in installer resources.
+
+- Use Web Crypto for password and token randomness and HMAC, RustCrypto for desktop file checksums, and maintained libraries for other cryptographic primitives. Never log or persist secrets. Keep the native file picker inside the Rust command and stream bounded chunks.
+- Keep mock data and password analysis in their dedicated bundled workers. Update local dictionary notices and source attributions with dependency changes. Use only synthetic samples in CI.
+- Test security vectors, rejection cases and Unicode in src/engine/utilities.test.tsx. Check browser and native samples for all fourteen tools. Download the checks artifacts to review the captured PNGs.

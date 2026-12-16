@@ -1,4 +1,15 @@
-export interface Options {
+export const fields = ['Name', 'Email', 'Address', 'Phone', 'Company', 'Job title', 'Username', 'City', 'Country', 'UUID']
+export const utilityDefaults = {
+  length: '20', lowercase: true, uppercase: true, digits: true, symbols: true,
+  exclude: false, alphabet: 'Alphanumeric', custom: '', monotonic: false,
+  algorithm: 'SHA-256', format: 'Hex', secret: '', keyFormat: 'UTF-8', expected: '',
+  locale: 'en', seed: '', columns: fields.slice(0, 5), fileType: 'JSON',
+  size: '512', dark: '#111318', light: '#ffffff', correction: 'M', imageType: 'PNG',
+  network: '', security: 'WPA', person: '', phone: '', email: '',
+}
+export type UtilityOptions = typeof utilityDefaults
+
+export interface Options extends UtilityOptions {
   mode: string
   indent: string
   urlSafe: boolean
@@ -10,6 +21,6 @@ export interface Options {
   asJson: boolean
 }
 export const initial: Options = {
-  mode: '', indent: '  ', urlSafe: false, automatic: true, version: 'v4',
+  ...utilityDefaults, mode: '', indent: '  ', urlSafe: false, automatic: true, version: 'v4',
   quantity: '1', upper: false, compact: false, asJson: false,
 }

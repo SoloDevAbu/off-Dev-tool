@@ -1,4 +1,4 @@
-# Offline Developer Toolbox 1.0.0
+# Offline Developer Toolbox 1.1.0
 
 A local desktop workspace for Windows x64 and Apple Silicon. Open a tool from Home, choose **Load sample** to try it with example data, or import your own input. The original text workspace remains available for unmodified text and Markdown.
 
@@ -11,9 +11,22 @@ A local desktop workspace for Windows x64 and Apple Silicon. Open a tool from Ho
 | JWT Decoder | Inspect compact three-part JWTs, headers, payloads and UTC dates. Expiry uses the local clock. The signature is never verified. All claims are untrusted. Encrypted tokens are unsupported. |
 | UUID Generator | Generate 1–10,000 v1, v4 or v7 identifiers, change case or remove hyphens. Copy one or all. Switch JSON on to export the same batch as an array. Validate individual canonical or compact UUIDs. |
 
+| Password Generator | Choose character groups or a custom alphabet, omit ambiguous symbols, and regenerate batches. Every selected group occurs at least once. The strength label estimates entropy per independently generated value under those settings. |
+| Random String Generator | Generate Web Crypto tokens from alphabetic, numeric, alphanumeric, hexadecimal or custom alphabets. |
+| Hash Generator | Hash UTF-8 editor text or import a file for byte-exact checksums. Compare an expected hex or Base64 value in the selected format. MD5 and SHA-1 are insecure legacy options. Use SHA-256, SHA-384 or SHA-512 for modern checksums. |
+| HMAC Generator | Sign UTF-8 messages with SHA-256, SHA-384 or SHA-512. Enter a masked UTF-8, hex or Base64 key. Paste the expected signature in the selected output format to verify. |
+| Mock Data Generator | Select fields, English, German or French locale and up to 5,000 records. An optional unsigned 32-bit seed repeats results under the same settings and Faker version. Preview 100 rows and export all rows as JSON, CSV or tab-separated text. CSV prefixes formula-like cells with an apostrophe. Synthetic data can coincide with real people. |
+| QR Code Generator | Encode text, HTTP(S) URLs, Wi-Fi details or a vCard. Choose 128–2,048 pixels, contrast and correction level. Copy a PNG image or export PNG or SVG. Anyone able to scan a Wi-Fi code can read its credentials. |
+| ULID Generator | Generate up to 10,000 standard or batch-monotonic identifiers. Validate one ULID to read its UTC timestamp. |
+| Password Strength Checker | Analyze up to 256 UTF-16 units with local common and English dictionaries. Estimates use 10 online guesses per second and 10 billion offline guesses per second. These rates are illustrative and do not predict an individual compromise. |
+
+Generators use rejection sampling with Web Crypto for passwords and random strings. The length range is 1–4,096 Unicode code points with a minimum of one per selected group. Limit batches to 10,000 values and one million characters total. Password entropy accounts for the selected groups. The labels use thresholds of 40, 64 and 96 bits. Password strength analysis uses a separate zxcvbn guessability model.
+
+Desktop file hashing reads 256 KiB blocks with RustCrypto and retains the digests and filename for the session. The browser preview uses bundled @noble/hashes with 1 MiB blocks. Import a file again to check changes. Text pasted or imported in the editor can have normalized line endings. For exact checksums always use file import.
+
 ## Size limits
 
-File import accepts up to 2 MiB. Use UTF-8 for text and Base64 Encode for arbitrary files. Tool processing runs in a cancellable local worker. Inputs above 2,097,152 UTF-16 units are rejected. Panels above 250,000 units show a read-only preview of the first 8,000 units. Processing, copying and exporting still use the full value. Replace large input with Import, Paste or Clear.
+Except for streaming file hashes, file import accepts up to 2 MiB. Use UTF-8 for text and Base64 Encode for arbitrary files. Tool processing runs in a cancellable local worker. Inputs above 2,097,152 UTF-16 units are rejected. Panels above 250,000 units show a read-only preview of the first 8,000 units. Processing, copying and exporting still use the full value. Replace large input with Import, Paste or Clear.
 
 JSON processing limits nesting to 256 levels, tokens to 500,000 and formatted text to 8,388,608 units. Comparison accepts up to 100,000 values and 8,388,608 total path characters per document. Extreme numeric exponents over 1,024 characters are rejected during comparison.
 
@@ -38,7 +51,7 @@ JSON processing limits nesting to 256 levels, tokens to 500,000 and formatted te
 
 ## Offline and privacy
 
-Tauri bundles the frontend, CodeMirror grammars and Lucide icons. Fonts come from the operating system. The app requires no account or internet service. Tauri Store writes preferences.json under the local app data directory. The browser preview uses local storage. Only UI choices and tool identifiers are persisted. JWTs, file contents and generated UUIDs stay in the active session. Clear or reset a workspace to remove its contents. Editor contents and undo history live in memory. Explicit exports and clipboard copies are managed by the OS.
+Tauri bundles the frontend, CodeMirror grammars and Lucide icons. Fonts come from the operating system. The app requires no account or internet service. Tauri Store writes preferences.json under the local app data directory. The browser preview uses local storage. Only UI choices and tool identifiers are persisted. Passwords, secret keys, JWTs, file contents and generated values stay in the active session. Use Reset to clear all workspace fields including secrets. Explicit exports and clipboard history can outlive the session. Editor contents and undo history live in memory. Explicit exports and clipboard copies are managed by the OS.
 
 ## Development
 
@@ -64,14 +77,14 @@ Run these sequentially because Vite recreates dist and Tauri embeds it.
 | `pnpm test` | All six tool engines, precision, Unicode, errors, large values, registry and preferences |
 | `pnpm test:rust` | Locked Rust tests of the local window configuration |
 | `pnpm test:e2e` | Type check, production build, Chromium preview on port 4173, offline behavior, privacy, navigation, editor actions, files, preferences and screenshots |
-| `pnpm test:native` | Isolated smoke build, all six tools in the native webview and global shortcut registration cycle |
+| `pnpm test:native` | Isolated smoke build, all fourteen tools in the native webview and global shortcut registration cycle |
 | `pnpm tauri build --ci --no-bundle` | Optimized host executable |
 
 In Cloud run `bash scripts/cloud-native.sh pnpm test:native`. Playwright writes JUnit results and screenshots under test-results and retains traces for failed cases.
 
 ## Extending the shell
 
-Add a default export satisfying Tool in src/tools/NAME.tool.ts. Use a unique stable ID, category, title, icon, keywords, action label and sample. Define a synchronous run function for simple text passthrough, or supply modes and dispatch in src/engine/tools.ts for worker operations. Throw a user-facing Error for validation failures. The registry discovers modules at build time. The shared shell provides navigation, temporary sessions, editors, file and clipboard actions, keyboard commands and notifications. See src/tools/editor.tool.ts for the identity example. Remove the corresponding upcoming entry in src/registry.ts when shipping a planned category.
+Add a default export satisfying Tool in src/tools/NAME.tool.ts. Use a unique stable ID, category, title, icon, keywords, action label and sample. Define a synchronous run function for simple text passthrough, or supply modes and dispatch in src/engine/worker.ts for worker operations. Throw a user-facing Error for validation failures. The registry discovers modules at build time. The shared shell provides navigation, temporary sessions, editors, file and clipboard actions, keyboard commands and notifications. See src/tools/editor.tool.ts for the identity example. Remove the corresponding upcoming entry in src/registry.ts when shipping a planned category.
 
 ## CI and distribution
 

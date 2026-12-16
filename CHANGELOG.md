@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.0.0 — Pending approval
+## 1.1.0 — Pending approval
+
+- Added password, random string, mock data, QR code and ULID generators, local password analysis, streaming file and text checksums, and HMAC signing and verification.
+- Added masked inputs, entropy estimates, legacy algorithm warnings, seeded previews, PNG clipboard support and additional export formats.
+- Extended offline UI, native smoke and cryptographic vector tests. Bundled dictionary data and updated dependency notices.
+
+## 1.0.0
 
 - Added Home shortcuts and six offline tools to the existing text workspace.
 - Added strict JSON formatting and structural comparison with exact numeric handling and downloadable change reports.
