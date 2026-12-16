@@ -50,7 +50,9 @@ export function App() {
   const slim = compact ? !drawer : prefs.collapsed
   const narrow = useMedia('(max-width: 780px)')
   const active = findTool(page)
-  const session = data[page] ?? emptySession
+  // The two cron views share the same draft and computed schedule.
+  const sessionKey = active?.engine === 'cron' ? 'cron' : page
+  const session = data[sessionKey] ?? emptySession
   const favorite = prefs.favorites.includes(page)
   const theme = themes.find(item => item.name === prefs.theme)!
   const update = (values: Partial<Preferences>) => set(prev => ({ ...prev, ...values }))
@@ -92,7 +94,7 @@ export function App() {
   }, [notice])
 
   function edit(change: Partial<Session>) {
-    setData(prev => ({ ...prev, [page]: { ...(prev[page] ?? emptySession), ...change } }))
+    setData(prev => ({ ...prev, [sessionKey]: { ...(prev[sessionKey] ?? emptySession), ...change } }))
     if (page === primary && change.input !== undefined && !prefs.sampleDismissed) update({ sampleDismissed: true })
   }
   useEffect(() => {
@@ -102,7 +104,7 @@ export function App() {
   function navigate(id: string) {
     setFull('')
     setNotice(undefined)
-    if (page !== id && active) setData(prev => leaveSession(prev, page))
+    if (page !== id && active) setData(prev => leaveSession(prev, sessionKey))
     setPage(id)
     setDrawer(false)
     setQuery('')
@@ -150,7 +152,7 @@ export function App() {
     { title: 'Switch theme', keys: '', icon: theme.icon, run: cycleTheme },
     { title: 'Keyboard shortcuts', keys: '/', icon: Keyboard, run: () => show('shortcuts') },
     ...(active ? [
-      { title: session.options?.mode ?? active.action, keys: 'Enter', icon: ArrowRight, run },
+      { title: active.engine === 'cron' ? active.action : session.options?.mode ?? active.action, keys: 'Enter', icon: ArrowRight, run },
       { title: favorite ? 'Remove from favorites' : 'Add to favorites', keys: 'D', icon: Star, run: pin },
       { title: 'Reset workspace', keys: '', icon: RotateCcw, run: () => show('reset') },
     ] : []),
@@ -288,7 +290,7 @@ export function App() {
         </div>
         <Suspense fallback={<div className="empty" role="status">Opening workspace…</div>}>
         <Workspace key={page} tool={active} prefs={prefs} setPrefs={update} data={session}
-          edit={edit} notify={notify} run={run} narrow={narrow} full={full} setFull={setFull} />
+          navigate={navigate} edit={edit} notify={notify} run={run} narrow={narrow} full={full} setFull={setFull} />
         </Suspense>
       </> : <div className="page">
         {page === 'home' ? <div className="home">

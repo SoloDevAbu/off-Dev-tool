@@ -16,6 +16,18 @@ export const utilityDefaults = {
 export type UtilityOptions = typeof utilityDefaults
 
 export interface Options extends UtilityOptions {
+  units?: string
+  zone?: string
+  destinations?: string[]
+  twelve?: boolean
+  occurrence?: string
+  background?: string
+  backing?: string
+  harmony?: string
+  count?: number
+  rotation?: number
+  locked?: Record<number, string>
+  paletteFormat?: string
   mode: string
   indent: string
   urlSafe: boolean

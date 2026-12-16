@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { lazy, Suspense, memo, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ArrowRight, ArrowRightToLine, ArrowLeftFromLine, Clipboard, Copy, Download, FileOutput, GripVertical, Maximize2, Minimize2, Trash2, Upload, X } from 'lucide-react'
 import { Editor } from './Editor'
 import { Button } from './ui/button'
@@ -18,11 +18,21 @@ import SqlEngine from '../engine/sql.worker?worker'
 import MarkdownEngine from '../engine/markdown.worker?worker'
 import TextEngine from '../engine/text.worker?worker'
 import SchemaEngine from '../engine/schema.worker?worker'
+import TimeEngine from '../engine/time.worker?worker'
+import CronEngine from '../engine/cron.worker?worker'
+import ColorEngine from '../engine/color.worker?worker'
 import Engine from '../engine/worker?worker'
 
 import type { Session } from '../session'
 
+const interactive = {
+  time: lazy(() => import('./TimePanel')),
+  cron: lazy(() => import('./CronPanel')),
+  color: lazy(() => import('./ColorPanel')),
+}
+
 interface Props {
+  navigate: (id: string) => void
   tool: Tool
   data: Session
   edit: (change: Partial<Session>) => void
@@ -71,7 +81,7 @@ function IdList({ ids, copyOne, noun }: { noun: string; ids: string[]; copyOne: 
   </div>
 }
 
-export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narrow, full, setFull }: Props) {
+export function Workspace({ navigate, tool, data, edit, prefs, setPrefs, notify, run, narrow, full, setFull }: Props) {
   const [drag, setDrag] = useState<number>()
   const container = useRef<HTMLDivElement>(null)
   const file = useRef<HTMLInputElement>(null)
@@ -81,6 +91,7 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
   const clamp = (n: number) => Math.max(25, Math.min(75, Math.round(n)))
   const { input, output, second, result, request } = data
   const options = data.options ?? { ...initial, mode: tool.action }
+  const Interactive = tool.engine === 'time' || tool.engine === 'cron' || tool.engine === 'color' ? interactive[tool.engine] : null
   const schema = tool.id === 'schema'
   const markdown = tool.id === 'markdown'
   const diff = tool.id === 'textDiff'
@@ -98,15 +109,25 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
   const encodeFile = tool.id === 'base64' && options.mode === 'Encode'
   const jsonOutput = ['jwt', 'json', 'compare'].includes(tool.id) || options.mode === 'Parse URL'
   const generation = useRef(0)
-  const limit = 2 * 1024 * 1024
+  const limit = Interactive ? 256 : 2 * 1024 * 1024
   const clear = { result: undefined, error: undefined, output: '', request: 0 }
   useEffect(() => {
     return () => { generation.current++ }
   }, [data.revision, options.mode])
 
+  // Defer interactive previews while the webview is hidden. An interrupted
+  // draft still has its request and can resume when the panel becomes visible.
+  const [hidden, setHidden] = useState(document.hidden)
+  useEffect(() => {
+    if (!Interactive) return
+    const sync = () => setHidden(document.hidden)
+    document.addEventListener('visibilitychange', sync)
+    return () => document.removeEventListener('visibilitychange', sync)
+  }, [Interactive])
+
   // A fresh worker per debounced operation lets us cancel a large parse on edit.
   useEffect(() => {
-    if (!request || !tool.modes || reading) return
+    if (!request || !tool.modes || reading || (Interactive && hidden)) return
     let worker: Worker | undefined
     let deadline: ReturnType<typeof setTimeout> | undefined
     let cancelled = false
@@ -118,13 +139,14 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
         edit({ ...clear, error })
       }
       try {
-        const Processor = schema ? SchemaEngine : markdown ? MarkdownEngine :
+        const Processor = tool.engine === 'time' ? TimeEngine : tool.engine === 'cron' ? CronEngine :
+          tool.engine === 'color' ? ColorEngine : schema ? SchemaEngine : markdown ? MarkdownEngine :
           tool.id === 'sql' ? SqlEngine : tool.engine === 'text' ? TextEngine :
           tool.engine === 'code' ? CodeEngine : tool.engine === 'data' ? DataEngine :
           tool.id === 'mock' ? MockEngine : tool.id === 'strength' ? StrengthEngine : Engine
         worker = new Processor()
         if (!data.source) deadline = setTimeout(() => fail('Execution timed out. Simplify the expression or reduce input.'),
-          tool.id === 'regex' ? 1200 : tool.engine === 'text' ? 5000 : 15000)
+          tool.engine === 'cron' ? 1800 : tool.id === 'regex' ? 1200 : tool.engine === 'text' ? 5000 : 15000)
         worker.onmessage = async ({ data: response }: MessageEvent<Result & { error?: string }>) => {
           if (cancelled) return
           clearTimeout(deadline)
@@ -142,9 +164,9 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
         worker.onerror = () => fail('Worker failed. Check the input size or reset the workspace.')
         worker.postMessage({ id: tool.id, input, second, options, file: data.file, source: data.source, digests: data.digests })
       } catch { fail('Could not start processing.') }
-    }, request < 0 ? 230 : 0)
+    }, request < 0 ? (tool.engine === 'color' ? 75 : 230) : 0)
     return () => { cancelled = true; clearTimeout(timer); clearTimeout(deadline); worker?.terminate() }
-  }, [request, reading, input, second, data.options, data.file, data.source, data.digests, data.revision, tool])
+  }, [request, hidden, reading, input, second, data.options, data.file, data.source, data.digests, data.revision, tool])
 
   function update(values: Partial<Session>) {
     if (!tool.modes) return edit(values)
@@ -153,7 +175,10 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
     const auto = settings.mode !== 'Generate' && (tool.id !== 'base64' || settings.automatic)
     const ready = ['strength', 'hmac'].includes(tool.id) ? settings.secret :
       tool.id === 'regex' ? next.input || values.options : diff ? next.input || next.second : hash || ['Contact', 'Wi-Fi'].includes(settings.mode) || ((next.file || next.input) && (!compare || next.second))
-    edit({ ...clear, ...values, request: auto && ready ? -1 : 0 })
+    // Keep swatches in place during a drag. Old actions stay unavailable
+    // until the worker returns the new values.
+    const pending = tool.engine === 'color' && ready && result ? { result } : {}
+    edit({ ...clear, ...pending, ...values, request: auto && ready ? -1 : 0 })
   }
   function configure(change: Partial<Options>) {
     if (change.format || change.algorithm) change.expected = ''
@@ -217,10 +242,11 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
       }
       const text = item ? new TextDecoder('utf-8', { fatal: true }).decode(await item.arrayBuffer()) : await paste()
       if (token !== generation.current) return
+      if (Interactive && /[\r\n]/.test(text.trim())) throw new Error()
       if (text.length > limit || text.includes('\0')) throw new Error()
-      changeText(text.replace(/\r\n?/g, '\n'), right, true)
+      changeText(Interactive ? text.trim() : text.replace(/\r\n?/g, '\n'), right, true)
     } catch {
-      notify('Could not read input. Use a nonempty file up to 2 MiB, UTF-8 for text, or paste with ' + mod + '+V.', true)
+      notify(Interactive ? 'Use a single UTF-8 value up to 256 characters.' : 'Could not read input. Use a nonempty file up to 2 MiB, UTF-8 for text, or paste with ' + mod + '+V.', true)
     }
   }
   async function save(download: boolean, text = output, filename?: string) {
@@ -252,6 +278,11 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
     const oversized = value.length > 250000
     const emptyResult = right && !editable && result && tool.engine === 'text'
     function body() {
+      if (Interactive && (!right || result)) return <Suspense fallback={<div className="empty">Loading…</div>}>
+        <Interactive id={tool.id} input={input} result={result} right={right} options={options} pending={!!request}
+          change={configure} write={(text, patch) => update({ input: text, options: { ...options, ...patch } })}
+          copy={text => save(false, text)} navigate={navigate} />
+      </Suspense>
       if (right && result?.cases) return <div className="case-list">{result.cases.map(([style, text]) =>
         <div key={style}><div><h3>{style}</h3><code>{text.slice(0, 2000)}{text.length > 2000 && '…'}</code></div>
         <IconButton label={'Copy ' + style} icon={Copy} onClick={() => save(false, text)} /></div>)}</div>
@@ -315,9 +346,9 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
       {schema && right && !!result?.report?.length && <ul className="schema-report" aria-label="Validation errors">
         {result.report.map((line, i) => <li key={i}>{line}</li>)}</ul>}
       <div className="panel-foot">
-        {!generate && !form && !hasFile && !result?.svg && !(compare && right) && <Counts value={value} />}
+        {!Interactive && !generate && !form && !hasFile && !result?.svg && !(compare && right) && <Counts value={value} />}
         {!right ? <Button className="ml-auto" variant="primary" disabled={!canRun}
-          title={mod + '+Enter'} onClick={run}><span>{generate && result && tool.id !== 'uuid' ? 'Regenerate' : tool.id === 'qr' ? 'Create QR' : options.mode}</span><ArrowRight /></Button> :
+          title={mod + '+Enter'} onClick={run}><span>{generate && result && tool.id !== 'uuid' ? 'Regenerate' : tool.id === 'qr' ? 'Create QR' : Interactive ? tool.action : options.mode}</span><ArrowRight /></Button> :
           compare && !unified ? <div className="ml-auto flex items-center">
             <IconButton icon={Copy} disabled={!output} label={schema ? 'Copy report' : 'Copy comparison'} onClick={() => save(false)} />
             <Button disabled={!output} onClick={() => save(true)}><Download />{schema ? 'Export report' : 'Export comparison'}</Button>
@@ -328,7 +359,7 @@ export function Workspace({ tool, data, edit, prefs, setPrefs, notify, run, narr
   }
   const summary = result?.summary
   return <>
-    {tool.modes && <ToolOptions tool={tool} options={options} change={configure}
+    {tool.modes && !Interactive && <ToolOptions tool={tool} options={options} change={configure}
       loadSchema={text => changeText(text, true, true)} />}
     {data.error ? <div className="feedback invalid" role="alert">{data.error}</div> :
       tool.modes && <div className={result?.status?.includes('Mismatch') || result?.report?.length ? 'feedback invalid' : 'feedback'} role="status" >

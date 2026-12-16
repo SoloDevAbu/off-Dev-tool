@@ -15,6 +15,13 @@ export interface Job {
   digests?: string[]
 }
 export interface Result {
+  readings?: [string, string][]
+  picker?: string
+  endpoint?: string
+  swatches?: string[]
+  ratio?: number
+  description?: string
+  runs?: string[]
   cases?: [string, string][]
   unifiedMarks?: Mark[]
   report?: string[]

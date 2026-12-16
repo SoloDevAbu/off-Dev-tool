@@ -1,4 +1,4 @@
-# Offline Developer Toolbox 1.3.0
+# Offline Developer Toolbox 1.4.0
 
 A local desktop workspace for Windows x64 and Apple Silicon. Open a tool from Home, choose **Load sample** to try it with example data, or import your own input. The original text workspace remains available for unmodified text and Markdown.
 
@@ -34,6 +34,21 @@ A local desktop workspace for Windows x64 and Apple Silicon. Open a tool from Ho
 | JSONPath Tester | Use standard RFC 9535 queries such as $.books[*].title or $..price. Results are JSON arrays. JavaScript expressions and custom functions are unavailable. |
 | JSON Schema Validator | Enter or import the document on the left and the schema on the right. Select a sample schema or load one from disk. Automatic draft selection uses $schema or defaults to Draft 7. Draft 2019-09 and 2020-12 are also supported. Review errors by JSON Pointer and export the report. |
 | Markdown Editor | Edit Markdown alongside a live preview. Use tables, lists, task markers and fenced code blocks. Export the source with the download icon in the input header or use Export HTML for the sanitized fragment. |
+| Unix Timestamp Converter | Convert seconds, milliseconds, microseconds and nanoseconds. Copy individual readings, pause the clock or use its current time. |
+| Timezone Converter | Enter local wall time, search by IANA zone or city and compare up to 12 destinations. Choose a clock format and resolve repeated hours. |
+| Cron Expression Tester | Edit fields or apply a preset. Preview the next five runs in the selected timezone. |
+| Cron Expression Explainer | Read the schedule and each field. Both cron views share one in-memory expression and timezone. |
+| Color Converter | Pick or enter an sRGB color. Copy HEX, RGB, RGBA, HSL, HSLA, HSV, OKLCH or approximate device CMYK. |
+| Color Palette Generator | Build 2–16 colors using five harmonies, shades, tints or gradients. Lock swatches, regenerate and export CSS variables, JSON or a Tailwind theme extension in JSON. |
+| Color Contrast Checker | Compare WCAG 2.2 normal, large and interface thresholds. Preview the result and copy suggested opaque foregrounds where available. |
+
+### Dates, schedules and color
+
+- Try `1709210096123456789` or `2024-02-29T12:34:56.123456789Z`. Auto assumes seconds through 10 integral digits, milliseconds through 13, microseconds through 16 and nanoseconds above that. Override the unit near 1970 or for distant dates. ISO calendar dates with no offset use UTC. Relative readings and schedule previews are snapshots. Run again to refresh them.
+- In the timezone tool enter `YYYY-MM-DD HH:mm:ss` without an offset. Seconds are optional. Fractional seconds support three digits. Zone rules and city identifiers come from the host Intl database. Search for New York or America/New_York. Spring gaps are rejected. During a repeated hour select Earlier or Later. A day shift compares local calendar dates.
+- Cron accepts minute, hour, day of month, month and weekday, optionally preceded by seconds. Use numbers, English three-letter names, wildcards, lists, ascending ranges and wildcard or range steps. Sunday is 0 or 7. Both restricted day fields use OR. Special extensions such as years and macros are outside this grammar. Croner moves fixed jobs through gaps to the next valid time on that day and uses the first occurrence in a fold. Interval jobs skip missing times and include repeated times. The preview never schedules a task.
+- Try `rgb(20 184 166 / 80%)`, `hsv(120 100% 100%)` or `cmyk(100% 0% 0% 0%)`. Out-of-sRGB values are rejected. HEX, the picker and palette swatches use 8-bit channels. HSV is a design notation. Device CMYK support in CSS varies and conversions use no printer profile. Regeneration rotates the hue, which has no effect on neutral grays.
+- Contrast composites the background on opaque backing, then the foreground over that result in sRGB. Decisions use the unrounded ratio. The displayed ratio is truncated to two decimals. Check the actual font size and weight separately. Colors alone cannot certify an interface.
 
 ### Text and validation behavior
 
@@ -105,10 +120,10 @@ Run these sequentially because Vite recreates dist and Tauri embeds it.
 
 | Command | Scope |
 | --- | --- |
-| `pnpm test` | All 29 tool engines, precision, Unicode, errors, large values, registry and preferences |
+| `pnpm test` | All 36 tool engines, precision, Unicode, errors, large values, registry and preferences |
 | `pnpm test:rust` | Locked Rust tests of the local window configuration and streamed digests |
 | `pnpm test:e2e` | Type check, production build, Chromium preview on port 4173, offline behavior, privacy, navigation, editor actions, files, preferences and screenshots |
-| `pnpm test:native` | Isolated smoke build, all 29 tools in the native webview and global shortcut registration cycle |
+| `pnpm test:native` | Isolated smoke build, all 36 tools in the native webview and global shortcut registration cycle |
 | `pnpm tauri build --ci --no-bundle` | Optimized host executable |
 
 In Cloud run `bash scripts/cloud-native.sh pnpm test:native`. Playwright writes JUnit results and screenshots under test-results and retains traces for failed cases.

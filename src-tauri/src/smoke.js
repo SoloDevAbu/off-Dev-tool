@@ -29,6 +29,13 @@
     ['JSONPath Tester', '2 results'],
     ['JSON Schema Validator', 'Valid document'],
     ['Markdown Editor', 'Live preview'],
+    ['Unix Timestamp Converter', 'Nanoseconds'],
+    ['Timezone Converter', 'locations'],
+    ['Cron Expression Tester', 'Valid schedule'],
+    ['Cron Expression Explainer', 'Valid schedule'],
+    ['Color Converter', 'sRGB'],
+    ['Color Palette Generator', 'colors'],
+    ['Color Contrast Checker', 'WCAG'],
     ['QR Code Generator', 'Correction M'],
   ]
   let step = 'send'
