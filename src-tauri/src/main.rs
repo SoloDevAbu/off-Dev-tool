@@ -1,4 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#[cfg(feature = "native-smoke")]
+mod bench;
 mod checksum;
 
 #[cfg(feature = "native-smoke")]
@@ -78,6 +80,7 @@ fn main() {
     #[cfg(feature = "native-smoke")]
     let builder = builder
         .invoke_handler(tauri::generate_handler![
+            bench::measure,
             interface_verified,
             smoke_timeout,
             export_text,
@@ -86,7 +89,11 @@ fn main() {
         .on_page_load(|window, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                 window
-                    .eval(include_str!("smoke.js"))
+                    .eval(if std::env::var_os("TOOLBOX_BENCH").is_some() {
+                        include_str!("../../perf/probe.js")
+                    } else {
+                        include_str!("smoke.js")
+                    })
                     .expect("inject native check");
             }
         });
