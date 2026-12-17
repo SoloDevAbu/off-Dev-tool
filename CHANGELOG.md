@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased · Phase 5.1
+## 1.4.0 — Pending approval
+
+- Added nanosecond Unix conversion and multi-location time comparison with explicit handling of daylight saving transitions.
+- Added a five- and six-field cron tester and explainer sharing one schedule, presets and timezone.
+- Added color conversion, lockable palettes with three export formats, and WCAG 2.2 contrast checks with layered transparency and suggested alternatives.
+- Added lazy date, cron and color workers, local dependency notices and automated checks across all 36 tools.
+
+### Phase 5.1 performance improvements
 
 - Deferred editor, grammar and worker loading. Reduced startup work, redundant preference writes and idle timers.
 - Added cancellable native file hashing, raw byte exports, bounded derived results, paginated tables and keyboard navigation.

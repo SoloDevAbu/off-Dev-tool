@@ -1,6 +1,6 @@
 # Development instructions
 
-Use the existing checkout. Cloud tasks are isolated. Create a worktree only on explicit request. V1.3 covers 29 tools and the text workspace. Keep Phase 6 disabled until approved. Do not merge or publish without explicit authorization.
+Use the existing checkout. Cloud tasks are isolated. Create a worktree only on explicit request. V1.4 covers 36 tools and the text workspace. Keep Phase 7 disabled until approved. Do not merge or publish without explicit authorization.
 
 - Read README.md for commands. In Codex Cloud run `source scripts/cloud-env.sh` from the repository root in every shell. Run `bash scripts/cloud-setup.sh` for missing dependencies.
 - Use pnpm and Cargo with the committed lockfiles. Review license, maintenance and advisories before adding dependencies. Keep shadcn/ui components local.
@@ -15,7 +15,7 @@ Use the existing checkout. Cloud tasks are isolated. Create a worktree only on e
 
 - Use Web Crypto for password and token randomness and HMAC, RustCrypto for desktop file checksums, and maintained libraries for other cryptographic primitives. Never log or persist secrets. Keep the native file picker inside the Rust command and stream bounded chunks.
 - Keep mock data and password analysis in their dedicated bundled workers. Update local dictionary notices and source attributions with dependency changes. Use only synthetic samples in CI.
-- Test security vectors, rejection cases and Unicode in src/engine/utilities.test.tsx. Check browser and native samples for all 29 tools. Download the checks artifacts to review the captured PNGs.
+- Test security vectors, rejection cases and Unicode in src/engine/utilities.test.tsx. Check browser and native samples for all 36 tools. Download the checks artifacts to review the captured PNGs.
 
 - Route code formatting and data conversion through the local code and data workers. Keep plugin imports static for offline use. Add tests in src/engine/formatters.test.tsx and tests/tools.spec.ts. Maintain the native export filename allowlist when adding new extensions.
 - Preserve JSON numeric tokens before conversion. Reject ambiguous or unsupported mappings and explain lossy ones. Keep DTDs and custom XML entities disabled. Render encoded or decoded data only as text. Keep CSV formula warnings visible without rewriting user data.
@@ -23,6 +23,10 @@ Use the existing checkout. Cloud tasks are isolated. Create a worktree only on e
 - Maintain the deadlines for text.worker.ts and schema.worker.ts. Keep Ajv compilation isolated from the webview and do not enable schema network loaders. Keep JSONPath limited to the RFC interpreter.
 - Disable raw HTML and remote resources in Markdown. Sanitize preview and exported HTML with the same DOMPurify allowlist. Test worker timeouts and recovery, Unicode offsets, local schema imports and unsafe content in the browser.
 - Cover the text engines in src/engine/text.test.tsx and update the native sample verification when adding new tools.
+
+- Keep the short-form panels lazy. Use the shared workspace for clipboard, file, panel and worker lifecycles. Test the time, cron and color workers in src/engine/readings.test.tsx. Update the catalog checks in perf/browser.mjs, perf/native.py and tests/layout.spec.ts together with native smoke samples.
+- Keep nanoseconds as BigInt through conversion. Test DST gaps and both occurrences of repeated hours with explicit IANA zones. Share the cron grammar, session and deadline across both views. Do not create scheduled jobs.
+- Keep previews restricted to validated colors. Composite both layers for contrast and compare unrounded ratios. Keep the clock local to its mounted view and stop on blur, pause and visibility changes. Exercise repeated navigation and cleanup offline.
 
 ## Performance acceptance for every phase and refactor
 

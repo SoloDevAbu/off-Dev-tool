@@ -93,7 +93,7 @@ def launch(log, duration):
             if app.wait(timeout=60):
                 raise RuntimeError(f'WebView probe failed: {events()}')
             samples = json.loads(events()[-1].split(' ', 1)[1])
-            assert len(samples['switch']) >= 29
+            assert len(samples['switch']) >= 36
             return dict(startup=elapsed, initial=initial, idle=idle, minimized=minimized, history=history, **samples)
         finally:
             if app.poll() is None:

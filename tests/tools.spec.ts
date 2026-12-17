@@ -579,3 +579,177 @@ test('oversized keyboard paste keeps the draft and shortcuts usable', async ({ p
   await page.keyboard.press('Control+k')
   await expect(page.getByLabel('Search commands')).toBeFocused()
 })
+
+const instruments = ['Unix Timestamp Converter','Timezone Converter','Cron Expression Tester',
+  'Cron Expression Explainer','Color Converter','Color Palette Generator','Color Contrast Checker']
+
+async function example(page: Page, index: number) {
+  await open(page, instruments[index])
+  await button(page,'Load sample').click()
+  await expect(page.locator('[aria-label="Output"] .instrument')).toBeVisible()
+}
+
+test('Unix Timestamp Converter preserves fractions and suspends the live clock', async ({ page }, info) => {
+  await example(page,0)
+  await button(page,'Pause').click()
+  await capture(page,info,'unix')
+  await checkCopy(page,'1709210096123456789','Copy Nanoseconds')
+  await page.getByLabel('Numeric input unit').selectOption('Nanoseconds')
+  await paste(page,'-1')
+  await expect(page.locator('.readings')).toContainText('1969-12-31T23:59:59.999999999Z')
+  await button(page,'Resume').click()
+  await button(page,'Use time').click()
+  await expect(page.getByLabel('Numeric input unit')).toHaveValue('Seconds')
+})
+
+test('Timezone Converter searches cities and handles gaps and repeated times', async ({ page }, info) => {
+  await example(page,1)
+  await page.getByLabel('Add location').fill('Sydney')
+  await button(page,'Australia/Sydney').click()
+  await page.getByRole('combobox',{name:'Clock',exact:true}).selectOption('12 hours')
+  await expect(page.locator('.readings')).toContainText('+1 day')
+  await expect(page.locator('.readings')).toContainText('PM')
+  await capture(page,info,'zones')
+  await page.getByLabel('Timezone',{exact:true}).fill('New York')
+  await button(page,'America/New_York').first().click()
+  await page.getByLabel('Local date and time').fill('2024-03-10 02:15')
+  await expect(page.locator('.feedback')).toContainText('Nonexistent')
+  await page.getByLabel('Local date and time').fill('2024-11-03 01:15')
+  await expect(page.locator('.feedback')).toContainText('Ambiguous')
+  await page.getByLabel('Repeated hour').selectOption('Later')
+  await expect(page.locator('.readings')).toContainText('UTC-05:00')
+})
+
+test('Cron Expression Tester validates schedules and edits fields', async ({ page }, info) => {
+  await example(page,2)
+  await expect(page.locator('.readings > div')).toHaveCount(5)
+  await capture(page,info,'cron')
+  await page.getByLabel('Minute',{exact:true}).fill('60')
+  await expect(page.locator('.feedback.invalid')).toContainText('minute')
+  await button(page,'Every 30 seconds').click()
+  await expect(page.getByLabel('Second',{exact:true})).toHaveValue('*/30')
+  await expect(page.locator('.feedback')).toContainText('Valid schedule')
+  await button(page,'Explain fields').click()
+  await expect(page.locator('h1')).toHaveText(instruments[3])
+  await expect(page.getByLabel('Cron expression',{exact:true})).toHaveValue('*/30 * * * * *')
+})
+
+test('Cron Expression Explainer shares a schedule with the tester', async ({ page }, info) => {
+  await example(page,3)
+  await expect(page.locator('.readings')).toContainText('Monday through Friday')
+  await capture(page,info,'explain')
+  await paste(page,'0 9 1 * MON')
+  await expect(page.locator('.instrument h3')).toContainText(' OR ')
+  await button(page,'Test schedule').click()
+  await expect(page.locator('.readings')).toContainText('Run 5')
+  await checkCopy(page,' OR ')
+})
+
+test('Color Converter supports picking, alpha, copy and gamut feedback', async ({ page }, info) => {
+  await example(page,4)
+  await expect(page.locator('.readings > div')).toHaveCount(8)
+  await capture(page,info,'color')
+  await page.getByLabel('Color picker').fill('#ff0000')
+  await expect(page.locator('.readings')).toContainText('hsl(0 100% 50%)')
+  await page.getByLabel('Alpha',{exact:true}).fill('128')
+  await expect(page.locator('.readings')).toContainText('#ff000080')
+  await checkCopy(page,'#ff000080','Copy HEX')
+  await paste(page,'oklch(70% 0.5 20)')
+  await expect(page.locator('.feedback.invalid')).toContainText('gamut')
+})
+
+test('Color Palette Generator keeps locks and exports each format', async ({ page }, info) => {
+  await example(page,5)
+  await button(page,'Lock color 2').click()
+  await expect(button(page,'Unlock color 2')).toBeVisible()
+  const locked = await page.getByTitle('Copy color 2').innerText()
+  const before = await page.getByTitle('Copy color 1').innerText()
+  await button(page,'Regenerate').click()
+  await expect(page.getByTitle('Copy color 2')).toHaveText(locked)
+  await expect(page.getByTitle('Copy color 1')).not.toHaveText(before)
+  await capture(page,info,'palette')
+  expect((await download(page)).toString()).toContain('--brand-2: ' + locked)
+  for (const kind of ['JSON','Tailwind']) {
+    await page.getByLabel('Export format').selectOption(kind)
+    await expect(page.locator('.feedback')).toContainText(kind)
+    const result = JSON.parse((await download(page)).toString())
+    expect((kind === 'JSON' ? result : result.theme.extend.colors)['brand-2']).toBe(locked)
+  }
+})
+
+test('Color Contrast Checker composites layers, suggests alternatives and swaps', async ({ page }, info) => {
+  await example(page,6)
+  await expect(page.locator('.readings')).toContainText('Normal · AAA')
+  await capture(page,info,'contrast')
+  await page.getByLabel('Foreground',{exact:true}).fill('#00000080')
+  await page.getByLabel('Background',{exact:true}).fill('transparent')
+  await expect(page.locator('.feedback')).toContainText('4.00:1')
+  await expect(page.locator('.readings')).toContainText('Try for 4.5')
+  await button(page,'Swap colors').click()
+  await expect(page.locator('.feedback')).toContainText('1.00:1')
+})
+
+test('instrument workers are deferred and cleaned up, clock stops on blur and navigation', async ({ page }) => {
+  await page.evaluate(() => {
+    const timers = new Set<number>()
+    const add = window.setInterval.bind(window)
+    const clear = window.clearInterval.bind(window)
+    Object.assign(window, { timers, setInterval: (cb: TimerHandler, ms: number, ...args: unknown[]) => {
+      const id = add(cb,ms,...args)
+      if (ms === 1000) timers.add(id)
+      return id
+    }, clearInterval: (id: number) => { timers.delete(id); clear(id) } })
+  })
+  const count = () => page.evaluate(() => (window as Window & typeof globalThis & {timers:Set<number>}).timers.size)
+  expect(page.workers()).toHaveLength(0)
+  await example(page,0)
+  await expect.poll(count).toBe(1)
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await expect.poll(count).toBe(0)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect.poll(count).toBe(1)
+  for (const title of [...instruments.slice(1), ...instruments]) {
+    await page.locator('nav [aria-label="' + title + '"]').click()
+    await button(page,'Load sample').click()
+  }
+  await page.locator('nav [aria-label="Home"]').click()
+  await expect.poll(count).toBe(0)
+  await expect.poll(() => page.workers().length).toBe(0)
+})
+
+test('a stalled cron worker is terminated and the next request recovers', async ({ page }) => {
+  await open(page,instruments[2])
+  await page.evaluate(() => {
+    const Original = window.Worker
+    let stalled = false
+    window.Worker = class extends Original {
+      override postMessage(message: unknown) {
+        if (stalled) return super.postMessage(message)
+        stalled = true
+      }
+    }
+  })
+  await button(page,'Load sample').click()
+  await expect(page.locator('.feedback.invalid')).toContainText('timed out')
+  await expect.poll(() => page.workers().length).toBe(0)
+  await button(page,'Weekdays').click()
+  await expect(page.locator('.readings')).toContainText('Run 5')
+})
+
+test('palette fits a compact light workspace and bounds rapid changes', async ({ page }, info) => {
+  await example(page,5)
+  await page.getByRole('button',{name:/Switch theme/}).click()
+  await page.setViewportSize({width:680,height:740})
+  const slider = page.getByRole('slider')
+  await slider.evaluate(el => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!
+    for (let i = 2; i <= 16; i++) {
+      set.call(el,String(i))
+      el.dispatchEvent(new Event('input',{bubbles:true}))
+    }
+  })
+  await expect(page.locator('.swatches > div')).toHaveCount(16)
+  await expect.poll(() => page.workers().length).toBe(0)
+  expect(await page.locator('.instrument').evaluateAll(nodes => nodes.every(n => n.scrollWidth <= n.clientWidth + 1))).toBe(true)
+  await capture(page,info,'palette-compact')
+})

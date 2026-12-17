@@ -83,7 +83,14 @@ try {
   report.totalBytes = size(readdirSync(dist, {recursive:true}).map(f => dist+'/'+f).filter(f=>statSync(f).isFile()))
   report.idle = await snapshot()
   const titles = await page.locator('.tile strong').allTextContents()
-  assert(titles.length >= 29)
+  assert(titles.length >= 36)
+  for (const title of ['Unix Timestamp Converter', 'Timezone Converter', 'Cron Expression Tester',
+    'Cron Expression Explainer', 'Color Converter', 'Color Palette Generator', 'Color Contrast Checker']) {
+    assert(titles.includes(title), 'Missing benchmark sample for ' + title)
+  }
+  assert.equal(report.idle.workers, 0)
+  assert(![...assets].some(path => /(?:TimePanel|CronPanel|ColorPanel|(?:time|cron|color)\.worker)-/.test(path)),
+    'Date, time or color assets eagerly loaded on Home')
   report.scrollFps = await page.evaluate(async () => {
     const el = document.querySelector('.page')
     const start = performance.now()
