@@ -163,25 +163,35 @@ export default function CryptoWorkspace({ tool, sample, notify, full, setFull, .
   }, [])
 
   async function read(target: Field, item?: File) {
-    const token = ++version.current
+    clearOutput()
+    // A failed import must not leave a previous private credential active.
+    if (target === secret) clearKey()
+    if (target === publicKey && publicKey.current) {
+      publicKey.current.value = ''
+      setHasPublic(false)
+    }
+    const token = version.current
     try {
       if (item && item.size > limit) throw new Error()
       const value = item ? new TextDecoder('utf-8',{fatal:true}).decode(await item.arrayBuffer()) : await paste()
       const field = target.current
       if (version.current !== token || !field) return
-      if (new TextEncoder().encode(value).length > limit || (field instanceof HTMLInputElement && /[\r\n]/.test(value))) throw new Error()
+      const text = field instanceof HTMLInputElement && isKey ? value.trim() : value
+      if (new TextEncoder().encode(value).length > limit || (field instanceof HTMLInputElement && /[\r\n]/.test(text))) throw new Error()
       clearOutput()
-      field.value = field instanceof HTMLInputElement && isKey ? value.trim() : value
+      field.value = text
       if (target === secret) {
         setHasKey(!!field.value)
         if (sign) {publicKey.current!.value='';setHasPublic(false)}
       }
-      if (target === publicKey) setHasPublic(true)
+      if (target === publicKey) setHasPublic(!!text)
     } catch { if (version.current === token) setError('Check the clipboard or use UTF-8 text up to 1 MiB. Passwords must be single-line.') }
   }
   function importer(target: Field, name: string) {
     return <label className="crypto-import" title={name}><Upload/>{name}
       <input type="file" aria-label={name} disabled={busy} onChange={e => {
+        // The fieldset change handler would invalidate the pending read.
+        e.stopPropagation()
         const item = e.target.files?.[0]
         e.target.value = ''
         if (item) void read(target,item)

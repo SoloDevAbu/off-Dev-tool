@@ -891,3 +891,29 @@ test('crypto preview stays native-only outside Tauri',async ({page})=>{
   await expect(button(page,'Encrypt')).toBeDisabled()
   await expect(page.getByText('Desktop required',{exact:true})).toBeVisible()
 })
+
+test('Digital Signature imports line-terminated keys and verifies the RFC 8032 pair', async ({page}) => {
+  await localRust(page)
+  await open(page, 'Digital Signature')
+  const keyFile = (label:string, hex:string) => page.getByLabel(label,{exact:true}).setInputFiles({
+    name:'fixture.txt', mimeType:'text/plain', buffer:Buffer.from(hex+'\r\n'),
+  })
+  const seed = '9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60'
+  const publicKey = 'd75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a'
+  await keyFile('Import key', seed)
+  await expect(page.getByLabel('Private seed')).toHaveValue(seed)
+  await paste(page, 'Synthetic message')
+  await expect(page.getByLabel('Message',{exact:true})).toHaveValue('Synthetic message')
+  await button(page, 'Sign').click()
+  await expect(page.getByLabel('Public key',{exact:true})).toHaveValue(publicKey)
+  await button(page, 'Verify this signature').click()
+  await page.getByLabel('Public key',{exact:true}).fill('')
+  await keyFile('Import public', publicKey)
+  await expect(page.getByLabel('Public key',{exact:true})).toHaveValue(publicKey)
+  await button(page,'Verify signature').click()
+  await expect(page.locator('.feedback')).toHaveText('Verified')
+  await operation(page,'sign')
+  await keyFile('Import key',seed.slice(0,32)+'\n'+seed.slice(32))
+  await expect(page.locator('.feedback.invalid')).toContainText('single-line')
+  await expect(page.getByLabel('Private seed')).toHaveValue('')
+})
