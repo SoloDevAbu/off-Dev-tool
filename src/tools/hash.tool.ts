@@ -8,6 +8,7 @@ export default {
   "category": "Security",
   "description": "Calculate and verify text or file checksums.",
   "keywords": [
+    "blake3",
     "sha256",
     "md5",
     "digest",

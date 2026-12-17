@@ -17,12 +17,13 @@ fn checksums(
     mut reader: impl Read,
     mut cancelled: impl FnMut() -> bool,
 ) -> std::io::Result<Vec<String>> {
+    let mut blake3 = blake3::Hasher::new();
     let mut md5 = Md5::new();
     let mut sha1 = Sha1::new();
     let mut sha256 = Sha256::new();
     let mut sha384 = Sha384::new();
     let mut sha512 = Sha512::new();
-    let mut block = vec![0; 256 * 1024];
+    let mut block = zeroize::Zeroizing::new(vec![0; 256 * 1024]);
     loop {
         if cancelled() {
             return Err(std::io::Error::from(std::io::ErrorKind::Interrupted));
@@ -33,6 +34,7 @@ fn checksums(
         }
         let chunk = &block[..n];
         md5.update(chunk);
+        blake3.update(chunk);
         sha1.update(chunk);
         sha256.update(chunk);
         sha384.update(chunk);
@@ -56,6 +58,7 @@ fn checksums(
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect(),
+        blake3.finalize().to_hex().to_string(),
     ])
 }
 
@@ -106,4 +109,39 @@ fn cancellation_stops_the_next_read() {
     });
     assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::Interrupted);
     assert_eq!(file.limit(), 1048576 - 256 * 1024);
+}
+
+#[tauri::command]
+pub async fn blake3_text(input: String) -> Result<String, &'static str> {
+    if input.len() > 8 * 1024 * 1024 {
+        return Err("Input too large.");
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let input = zeroize::Zeroizing::new(input);
+        blake3::hash(input.as_bytes()).to_hex().to_string()
+    })
+    .await
+    .map_err(|_| "Hash task failed.")
+}
+
+#[test]
+fn official_blake3_vectors() {
+    let data = (0..1024).map(|i| (i % 251) as u8).collect::<Vec<_>>();
+    assert_eq!(
+        checksums(&b""[..], || false).unwrap()[5],
+        "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
+    );
+    assert_eq!(
+        checksums(&data[..], || false).unwrap()[5],
+        "42214739f095a406f3fc83deb889744ac00df831c10daa55189b5d121c855af7"
+    );
+}
+
+#[test]
+fn multi_chunk_blake3_benchmark_fixture() {
+    let mut input = std::io::repeat(b'a').take(10 * 1024 * 1024);
+    assert_eq!(
+        checksums(&mut input, || false).unwrap()[5],
+        "193eb5862d079b25c0ca4c0193f944b561eca46689ceefdb6471ed1ba89e6300"
+    );
 }

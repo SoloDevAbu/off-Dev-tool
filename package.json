@@ -1,7 +1,7 @@
 {
   "name": "offline-developer-toolbox",
   "private": true,
-  "version": "1.4.0",
+  "version": "1.5.0",
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "scripts": {
@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "test": "vitest run",
-    "test:e2e": "pnpm build && playwright test",
+    "test:e2e": "pnpm build && cargo build --locked --manifest-path src-tauri/Cargo.toml --example crypto_fixture && playwright test",
     "perf:browser": "node perf/browser.mjs",
     "test:rust": "cargo test --locked --manifest-path src-tauri/Cargo.toml",
     "test:native": "pnpm tauri build --debug --no-bundle --features native-smoke --config src-tauri/smoke.conf.json --ci && node scripts/native.mjs"

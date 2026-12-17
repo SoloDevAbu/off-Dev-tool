@@ -70,6 +70,7 @@ export async function setGlobal(active: boolean, show: () => void) {
   })
 }
 
+export const blake3Text = (input: string) => invoke<string>('blake3_text', { input })
 export const cancelChecksums = () => invoke<void>('cancel_hash')
 export const selectChecksums = () => invoke<[string, string[]] | null>('hash_file')
 

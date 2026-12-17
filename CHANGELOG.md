@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0 — Pending approval
+
+- Added Password Hashing, AES Encryption, ChaCha20 Encryption, Key Derivation and Digital Signature to the offline desktop catalog. Added BLAKE3 to Hash Generator.
+- Added compact JWE, authenticated file streaming, strict signature verification and bounded password work. Secret exports require confirmation. Security workspaces clear on navigation.
+- Added interoperability and tamper fixtures, native sample checks, offline interaction tests and lazy-loading checks across 41 tools. Documented formats, limits and deployment risks in SECURITY.md.
+
 ## 1.4.0 — Pending approval
 
 - Added nanosecond Unix conversion and multi-location time comparison with explicit handling of daylight saving transitions.

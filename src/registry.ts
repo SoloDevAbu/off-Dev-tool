@@ -9,7 +9,7 @@ export interface Entry {
 }
 export interface Tool extends Entry {
   category: string
-  engine?: 'code' | 'data' | 'text' | 'time' | 'cron' | 'color'
+  engine?: 'code' | 'data' | 'text' | 'time' | 'cron' | 'color' | 'crypto'
   sample?: string
   action: string
   description?: string
