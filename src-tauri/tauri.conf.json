@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Offline Developer Toolbox",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "identifier": "com.solodevabu.offlinetoolbox",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -12,14 +12,21 @@
   "app": {
     "windows": [{ "title": "Offline Developer Toolbox", "width": 1200, "height": 760, "minWidth": 520, "minHeight": 460 }],
     "security": {
-      "csp": "default-src 'self'; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
+      "csp": "default-src 'self'; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; media-src 'none'; font-src 'self'",
       "devCsp": null
     }
   },
   "bundle": {
     "active": true,
-    "resources": { "../THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt" },
-    "targets": ["nsis", "dmg"],
+    "category": "DeveloperTool",
+    "shortDescription": "Offline tools for code, data, text and security",
+    "longDescription": "A local desktop workspace for formatting, conversion, validation and security tasks without cloud services.",
+    "resources": {
+      "../THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt",
+      "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
+      "../SBOM.cdx.json": "SBOM.cdx.json"
+    },
+    "targets": ["nsis", "msi", "dmg"],
     "windows": { "webviewInstallMode": { "type": "offlineInstaller" } },
     "icon": ["icons/icon.png", "icons/icon.ico", "icons/icon.icns"]
   }

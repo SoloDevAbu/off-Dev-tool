@@ -2,7 +2,6 @@
   "identifier": "main",
   "windows": ["main"],
   "permissions": [
-    "store:allow-load", "store:allow-get", "store:allow-set", "store:allow-save",
     "global-shortcut:allow-register", "global-shortcut:allow-unregister",
     "clipboard-manager:allow-read-text", "clipboard-manager:allow-write-text", "clipboard-manager:allow-write-image",
     "core:window:allow-unminimize", "core:window:allow-show", "core:window:allow-set-focus"

@@ -1,6 +1,6 @@
 # Development instructions
 
-Use the existing checkout. Cloud tasks are isolated. Create a worktree only on explicit request. V1.5 covers 41 tools and the text workspace. Keep Phase 8 disabled until approved. Do not merge or publish without explicit authorization.
+Use the existing checkout. Cloud tasks are isolated. Create a worktree only on explicit request. V1.5.1 covers 41 tools and the text workspace. Phase 8 covers readiness only. Do not add utilities, activation or payment features. Read PRODUCTION_READINESS.md and RELEASE_CHECKLIST.md before changing packaging. Do not merge or publish without explicit authorization.
 
 - Read README.md for commands. In Codex Cloud run `source scripts/cloud-env.sh` from the repository root in every shell. Run `bash scripts/cloud-setup.sh` for missing dependencies.
 - Use pnpm and Cargo with the committed lockfiles. Review license, maintenance and advisories before adding dependencies. Keep shadcn/ui components local.
@@ -40,5 +40,13 @@ Use the existing checkout. Cloud tasks are isolated. Create a worktree only on e
 - Keep discovery metadata cheap. Load tool implementations, grammars and large dependencies only when needed. Keep only the active workspace mounted. Tear down listeners, timers, editors, workers and native tasks on navigation or supersession.
 - Keep heavy work off the UI thread. Debounce live edits, reject stale messages, support cancellation, stream files where possible and enforce input, output, runtime and preview bounds. Preserve unsaved edits and non-repeatable results.
 - Avoid unnecessary CPU, memory, disk and battery use, especially while idle, hidden or minimized. No background polling for inactive tools. Keep private inputs in session memory and bundle all runtime assets locally.
-- Review cost, maintenance, security, commercial use and redistribution terms before adding any dependency. Maintain notices. Use synthetic benchmark data and keep diagnostics out of production builds.
+- Review cost, maintenance, security, commercial use and redistribution terms before adding any dependency. Maintain notices. Use synthetic benchmark data and keep test probes out of production builds. Only bounded error categories may be logged locally.
 - Every new feature needs relevant automated performance coverage. Run existing regression tests and performance checks, including the native tree on target platforms. Investigate failures and document unavailable measurements. Keep sustained testing enabled.
+
+
+## Release invariants
+
+- Keep the catalog ID equal to the filename stem. Rust builds its preference allowlist from those names. Maintain the legacy preference envelope. Never grant arbitrary store paths to a webview. Preserve atomic replacement and error injection tests.
+- Only fixed diagnostic codes may cross IPC. Never attach exception messages, inputs, paths or stacks. Preserve release panic redaction and the 32 KiB cap.
+- Run the lock checks in README.md. Regenerate the inventory when either lockfile changes. Review license terms and source links before committing the generated files. Check installed notices, architecture, checksums and the absence of smoke code.
+- Keep signing manual and restricted to protected main with the release-signing environment. Require explicit human approval for distribution. Never pass secrets to pull requests. Replace the digest-pinned upgrade fixture with a trusted reviewed installer before expiry.

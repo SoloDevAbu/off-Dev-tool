@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   desktop:
@@ -18,8 +19,8 @@ jobs:
         include:
           - runner: windows-2022
             target: x86_64-pc-windows-msvc
-            bundle: nsis
-            installer: src-tauri/target/release/bundle/nsis/*.exe
+            bundle: nsis,msi
+            installer: src-tauri/target/release/bundle/nsis/*.exe src-tauri/target/release/bundle/msi/*.msi
           # Use the Apple Silicon Sequoia pool after repeated macOS 26
           # acquisition failures. Keep the same host assertion on retries.
           - runner: macos-15
@@ -34,20 +35,22 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
-      - uses: pnpm/action-setup@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
           components: clippy
       - name: Verify native host and install dependencies
         run: |
           rustc -vV | grep -Fx 'host: ${{ matrix.target }}'
           pnpm install --frozen-lockfile
+          node scripts/check-npm.mjs
           pnpm exec playwright install chromium
           mkdir -p test-results
       - name: Frontend unit tests
@@ -62,7 +65,7 @@ jobs:
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets --features native-smoke -- -D warnings
       - name: Native webview interaction
         run: pnpm test:native 2>&1 | tee test-results/native.log
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
       - name: Measure release WebView and process tree
@@ -72,13 +75,20 @@ jobs:
           python perf/native.py 2>&1 | tee test-results/native-perf.log
       - name: Package desktop app
         run: pnpm tauri build --ci --bundles ${{ matrix.bundle }} 2>&1 | tee test-results/package.log
-      - name: Record installer size
+      - name: Record installer sizes and checksums
         run: |
+          mkdir -p packages
+          largest=0
           for installer in ${{ matrix.installer }}; do
+            cp "$installer" packages/
             size=$(wc -c < "$installer" | tr -d ' ')
-            echo "$size" > test-results/performance/installer-bytes.txt
-            echo "::notice title=Installer bytes::$size"
+            if (( size > largest )); then largest=$size; fi
+            echo "::notice title=Package::$(basename "$installer") $size"
           done
+          echo "$largest" > test-results/performance/installer-bytes.txt
+          echo "::notice title=Installer bytes::$largest"
+          (cd packages && python -c "import hashlib,pathlib; [print(hashlib.file_digest(f.open('rb'), 'sha256').hexdigest(), f.name, sep='  ') for f in sorted(pathlib.Path('.').iterdir()) if f.suffix in ['.msi','.exe','.dmg']]" > SHA256SUMS)
+          cp packages/SHA256SUMS test-results/
       - name: Check performance budgets
         run: |
           python -B -m unittest discover -s perf
@@ -93,23 +103,13 @@ jobs:
               done
             fi
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: installer-${{ matrix.target }}
-          path: ${{ matrix.installer }}
+          path: packages/
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: checks-${{ matrix.target }}
-          path: test-results/
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: performance-${{ matrix.target }}
-          path: test-results/performance/
       - name: Download published installer for verification
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: installer-${{ matrix.target }}
           path: downloaded
@@ -121,7 +121,30 @@ jobs:
             cmp "$installer" "$copy"
             if [[ "$RUNNER_OS" == macOS ]]; then
               hdiutil verify "$copy"
-            else
+            elif [[ "$installer" == *.exe ]]; then
               test "$(head -c 2 "$copy")" = MZ
             fi
           done
+      - name: Obtain pinned upgrade fixture while retained
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=17090372831
+          if [[ "$RUNNER_OS" == macOS ]]; then id=17090408667; fi
+          if gh api "repos/${{ github.repository }}/actions/artifacts/$id/zip" > "$RUNNER_TEMP/fixture.part"; then
+            mv "$RUNNER_TEMP/fixture.part" "$RUNNER_TEMP/phase7.zip"
+          else
+            echo "::warning::Previous installer unavailable. Upgrade verification blocked."
+          fi
+      - name: Verify installed production application
+        run: python scripts/verify-package.py 2>&1 | tee test-results/lifecycle.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: checks-${{ matrix.target }}
+          path: test-results/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: performance-${{ matrix.target }}
+          path: test-results/performance/

@@ -1,7 +1,7 @@
 {
   "name": "offline-developer-toolbox",
   "private": true,
-  "version": "1.5.0",
+  "version": "1.5.1",
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "scripts": {
@@ -36,7 +36,6 @@
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-clipboard-manager": "^2.5.0",
     "@tauri-apps/plugin-global-shortcut": "^2.4.1",
-    "@tauri-apps/plugin-store": "^2.5.1",
     "@zxcvbn-ts/core": "4.3.0",
     "@zxcvbn-ts/language-common": "4.2.0",
     "@zxcvbn-ts/language-en": "4.1.2",

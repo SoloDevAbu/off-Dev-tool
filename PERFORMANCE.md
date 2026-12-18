@@ -117,3 +117,16 @@ Compare to the merged Phase 6 tree at a26c999. The [Phase 6 PR run](https://gith
 No new production JavaScript packages were needed. The target dependency inventory covers 168 frontend and 311 normal Rust packages across both desktop targets. The crate registry shows 2026 releases for the selected cryptography projects. AES-GCM 0.10.3 and ChaCha20-Poly1305 0.10.1 match the versions used by the pinned crypt-io 1.12.0 stream implementation, avoiding duplicate AEAD stacks. Review this choice when the stream library updates. It is a newer dependency with less deployment history. Its optional features are limited to streaming, OS randomness and zeroization.
 
 The locked versions were compared against non-withdrawn RustSec vulnerability entries at 34c4348. No vulnerable range matched in 69 advisory/version comparisons. pnpm audit returned no known vulnerabilities. These checks are time-limited and do not certify security. The new Rust dependencies have permissive commercial redistribution options. The bundled THIRD_PARTY_NOTICES.txt includes the selected terms and notices.
+
+## Phase 8 · Production readiness
+
+The primary baseline is the [Phase 7 desktop run at 2680ce4](https://github.com/SoloDevAbu/off-Dev-tool/actions/runs/49997370856), identical in source to the merged b23f3dd tree. Use the Phase 8 PR for the exact candidate SHA, measured deltas and advisory exceptions.
+
+| Host | First / warm ms | Idle / minimized CPU % | Idle MiB | Switch / search / type ms | Installer bytes |
+| --- | --- | --- | --- | --- | --- |
+| Windows 2022 x64 | 567 / 533 | 0 / 0 | 289.3 | 16 / 16 / 15 | 303,948,907 |
+| macOS 15 ARM64 | 2993 / 2186 | 0.08 / unavailable | 158.2 | 18 / 17 / 17 | 5,498,392 |
+
+The previous Linux 30-minute WebKitGTK stress observation rose from 556.7 to 808.4 MiB across 321 cycles. Retain full-tree checks and compare endpoints and cycle counts. A shorter probe implicated WebKit content, without establishing a leak mechanism. Do not equate collected browser heap to native process memory.
+
+Category groups and CodeMirror language extensions are reused. Views, documents and workers remain isolated. Keep the browser checks for deferred assets, zero requests, cleanup, bounded inputs and real file digests. The new resize and simulated visibility cases run in tests/readiness.spec.ts. Failure-only diagnostics have no polling timer. The largest Windows installer must fit the existing Windows budget. Report MSI and NSIS separately in release evidence and compare NSIS with its predecessor. There is no earlier MSI baseline. No budget or stable flag changed.

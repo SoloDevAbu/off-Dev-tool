@@ -7,6 +7,12 @@ from statistics import median
 budgets = json.loads(Path(__file__).with_name('budgets.json').read_text())
 
 
+def steady_memory(history):
+    # An exiting parent alone can hide retained WebView memory.
+    return [row['rss'] for row in history if row['seconds'] >= 300
+            and ('processes' not in row or len(row['processes']) >= 2)]
+
+
 def evaluate(browser, native, installer):
     host = budgets['hosts'][native['summary']['host']]
     failures, warnings = [], []
@@ -42,10 +48,7 @@ def evaluate(browser, native, installer):
             messages.append(f"{name} median {median(values):.2f} exceeds {limit}")
     history = runs[-1].get('history', [])
     if len(history) > 40:
-        # A shutdown sample can contain only the exiting parent, hiding
-        # sustained WebView growth. Compare complete process tree readings.
-        steady = [row['rss'] for row in history if row['seconds'] >= 300
-                  and ('processes' not in row or len(row['processes']) >= 2)]
+        steady = steady_memory(history)
         if len(steady) > 10 and min(steady[-5:]) > max(steady[:5]) + 64:
             warnings.append('Sustained process-tree RSS growth above 64 MiB after warmup')
     return failures, warnings
@@ -54,10 +57,16 @@ def evaluate(browser, native, installer):
 if __name__ == '__main__':
     folder = Path('test-results/performance')
     installer = folder / 'installer-bytes.txt'
-    failures, warnings = evaluate(
-        json.loads((folder / 'browser.json').read_text()),
-        json.loads((folder / 'native.json').read_text()),
-        int(installer.read_text()) if installer.exists() else None)
+    browser = json.loads((folder / 'browser.json').read_text())
+    native = json.loads((folder / 'native.json').read_text())
+    failures, warnings = evaluate(browser, native, int(installer.read_text()) if installer.exists() else None)
+    steady = steady_memory(native['runs'][-1].get('history', []))
+    heaps = [row['heap'] for row in browser['history'] if row['ms'] > 300000]
+    if steady and heaps:
+        print('::notice title=After five minutes through end::' + json.dumps({
+            'rssMiB': [steady[0], steady[-1]], 'heapBytes': [heaps[0], heaps[-1]],
+            'completeTreeSamples': len(steady),
+        }))
     (folder / 'assessment.json').write_text(json.dumps(dict(failures=failures, warnings=warnings), indent=2))
     for message in warnings:
         print('::warning title=Performance observation::' + message)

@@ -32,3 +32,21 @@ test('bounded result cache keeps drafts, generated values and the most recent de
   expect(sessions.password).toBe(generated)
   expect(leaveSession(sessions, 'missing')).toBe(sessions)
 })
+
+test('only allowlisted preferences can survive a restart', async () => {
+  const names = tools.map(t => t.id)
+  await savePreferences({ ...defaults, recent: [names[0], ...names],
+    favorites: ['json', 'json', 'missing'], ratio: NaN, ...{ unexpected: 'canary' } })
+  expect(await readPreferences()).toMatchObject({ratio: 50, favorites:['json'], recent:names.slice(0,8)})
+  expect(localStorage.getItem('toolbox.preferences')).not.toContain('canary')
+})
+
+test('native preference ID allowlist agrees with the catalog', () => {
+  const filenames = Object.keys(import.meta.glob('./tools/*.tool.ts'))
+  expect(filenames.sort()).toEqual(tools.map(t=>'./tools/'+t.id+'.tool.ts').sort())
+})
+
+test('concurrent changes retain the latest valid preference snapshot', async () => {
+  await Promise.all([savePreferences({...defaults, theme:'light'}), savePreferences({...defaults, theme:'system'})])
+  expect((await readPreferences()).theme).toBe('system')
+})

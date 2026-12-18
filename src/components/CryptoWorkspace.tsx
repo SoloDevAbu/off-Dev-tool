@@ -3,7 +3,7 @@ import { Channel, invoke, isTauri } from '@tauri-apps/api/core'
 import { ArrowRight, ArrowRightToLine, ArrowLeftFromLine, Clipboard, Copy, Download, Eye, EyeOff,
   FileKey, KeyRound, Maximize2, Minimize2, ShieldCheck, Trash2, Upload } from 'lucide-react'
 import type { Tool } from '../registry'
-import { copy, exportText, paste } from '../platform'
+import { diagnose, copy, exportText, paste } from '../platform'
 import { Panels, type Layout } from './Panels'
 import { IconButton, Modal } from './ui/common'
 import { Button } from './ui/button'
@@ -204,7 +204,7 @@ export default function CryptoWorkspace({ tool, sample, notify, full, setFull, .
     try {
       if (save) { if (await exportText(value, field===secret || kdf && field===output ? 'secret-key.txt' : 'output.txt')) notify('Exported') }
       else { await copy(value); notify('Copied') }
-    } catch { notify('Clipboard or export unavailable.',true) }
+    } catch { diagnose(save ? 'Export' : 'Clipboard'); notify('Clipboard or export unavailable.',true) }
   }
   function numeric(label:string,name:string,min:number,max:number,value:number) {
     return <label>{label}<input key={algorithm} name={name} type="number" min={min} max={max} defaultValue={value}/></label>

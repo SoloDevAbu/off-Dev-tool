@@ -22,12 +22,11 @@ export interface Tool extends Entry {
 const modules = import.meta.glob<Tool>('./tools/*.tool.ts', { import: 'default', eager: true })
 export const tools = Object.values(modules).sort((a, b) => (a.order ?? 100) - (b.order ?? 100))
 export const categories = [...new Set(tools.map(tool => tool.category))]
-export const upcoming: Entry[] = []
-const catalog = [...tools, ...upcoming]
+export const grouped = categories.map(category => ({ category, items: tools.filter(tool => tool.category === category) }))
 const byId = new Map(tools.map(tool => [tool.id, tool]))
-let index: Fuse<Entry> | undefined
-const searchIndex = () => index ??= new Fuse(catalog, { keys: ['title', 'keywords', 'category'], threshold: 0.36 })
+let index: Fuse<Tool> | undefined
+const searchIndex = () => index ??= new Fuse(tools, { keys: ['title', 'keywords', 'category'], threshold: 0.36 })
 export const search = (query: string) => query.trim()
   ? searchIndex().search(query.trim()).map(result => result.item)
-  : catalog
+  : tools
 export const findTool = (id: string) => byId.get(id)

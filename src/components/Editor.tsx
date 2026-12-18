@@ -28,6 +28,16 @@ async function language(name: string) {
   }
 }
 
+// Cache only language extensions, never documents, views or selections.
+const supports = new Map<string, ReturnType<typeof language>>()
+function supportFor(name: string) {
+  const cached = supports.get(name)
+  if (cached) return cached
+  const pending = language(name).catch(error => { supports.delete(name); throw error })
+  supports.set(name, pending)
+  return pending
+}
+
 const colors = HighlightStyle.define([
   { tag: [tags.keyword, tags.tagName, tags.typeName], color: 'var(--accent)' },
   { tag: [tags.comment, tags.meta], color: 'var(--muted)' },
@@ -75,6 +85,11 @@ export function Editor({ syntax = '', marks, label, value, onChange, onLimit, wr
         options.of([]), grammar.of([]), highlights.of([]), EditorState.readOnly.of(!editable), EditorView.editable.of(editable),
         EditorView.contentAttributes.of({ 'aria-label': label ?? (editable ? 'Input editor' : 'Output editor'), spellcheck: 'false', tabindex: '0' }),
         editable ? [
+          EditorState.changeFilter.of(transaction => {
+            if (transaction.newDoc.length <= 2097152) return true
+            queueMicrotask(() => limit.current())
+            return false
+          }),
           EditorView.domEventHandlers({
             paste(event, view) {
               // Reject before CodeMirror builds a huge document or undo entry.
@@ -112,7 +127,7 @@ export function Editor({ syntax = '', marks, label, value, onChange, onLimit, wr
     const view = editor.current!
     let active = true
     const name = syntax || (plain ? '' : 'Markdown')
-    void language(name).then(support => {
+    void supportFor(name).then(support => {
       if (active) view.dispatch({ effects: grammar.reconfigure(support ?
         [support, foldGutter(), keymap.of(foldKeymap), syntaxHighlighting(colors)] : []) })
     }).catch(() => {
