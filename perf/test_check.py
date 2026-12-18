@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from check import budgets, evaluate
+from check import budgets, evaluate, steady_memory
 
 
 class GuardTests(unittest.TestCase):
@@ -34,3 +34,4 @@ class GuardTests(unittest.TestCase):
         failures, warnings = evaluate(browser, dict(summary=dict(host='Windows', tree=['app', 'renderer']), runs=runs), None)
         self.assertEqual(failures, [])
         self.assertTrue(any('Sustained' in warning for warning in warnings))
+        self.assertEqual(steady_memory(runs[-1]['history']), list(range(190, 338, 3)))

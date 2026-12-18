@@ -10,6 +10,7 @@ import struct
 import subprocess
 import tempfile
 import time
+import traceback
 import zipfile
 
 
@@ -111,9 +112,24 @@ def uninstall(folder):
             time.sleep(.5)
         assert not (folder/'offline-developer-toolbox.exe').exists()
     else:
-        # Only the temporary app copy under the disposable test root.
-        folder.rename(folder.with_suffix('.removed'))
-        assert not folder.exists()
+        # Both upgrade and clean-install checks remove an app with the
+        # same name. Give each removal a fresh, disposable trash directory.
+        with tempfile.TemporaryDirectory(dir=folder.parent) as trash:
+            folder.rename(Path(trash) / folder.name)
+            assert not folder.exists()
+
+
+def verify_msi(msi, folder):
+    # WiX looks up the previous NSIS location via AppSearch. Uninstalling
+    # without deleting user data can intentionally retain that path.
+    exe = folder/'offline-developer-toolbox.exe'
+    assert not exe.exists(), 'NSIS binary still installed before MSI test'
+    run('msiexec.exe','/i',msi.resolve(),'/qn','/norestart','INSTALLDIR='+str(folder))
+    try:
+        check_installed(folder)
+    finally:
+        run('msiexec.exe','/x',msi.resolve(),'/qn','/norestart')
+    assert not exe.exists(), 'MSI binary left behind'
 
 
 def lifecycle(root):
@@ -145,13 +161,7 @@ def lifecycle(root):
     print('::notice::Clean install, architecture, resources, installed launch, forced termination, relaunch and removal passed')
     if windows:
         msi,=Path('downloaded').rglob('*.msi')
-        dest=root/'msi'
-        run('msiexec.exe','/i',msi.resolve(),'/qn','/norestart','INSTALLDIR='+str(dest))
-        try:
-            check_installed(dest)
-        finally:
-            run('msiexec.exe','/x',msi.resolve(),'/qn','/norestart')
-        assert not (dest/'offline-developer-toolbox.exe').exists()
+        verify_msi(msi, folder)
         print('::notice::MSI install, launch and uninstall passed')
 
 
@@ -164,6 +174,15 @@ if __name__=='__main__':
     name,version,identifier=config['productName'],config['version'],config['identifier']
     home=Path(os.environ['APPDATA']) if windows else Path.home()/'Library/Application Support'
     prefs=home/identifier/'preferences.json'
-    verify_manifest(Path('downloaded'))
-    with tempfile.TemporaryDirectory() as tmp:
-        lifecycle(Path(tmp))
+    try:
+        verify_manifest(Path('downloaded'))
+        with tempfile.TemporaryDirectory() as tmp:
+            lifecycle(Path(tmp))
+    except Exception as error:
+        # Keep the failing step visible in Checks without logging arguments,
+        # paths or free-form exception text to the annotation.
+        frames = traceback.extract_tb(error.__traceback__)
+        site = next(f for f in reversed(frames) if Path(f.filename).name == Path(__file__).name)
+        print(f'::error file=scripts/verify-package.py,line={site.lineno}::'
+              f'{site.name} failed with {type(error).__name__} at line {site.lineno}')
+        raise

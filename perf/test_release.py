@@ -1,11 +1,47 @@
 """Static release invariants. Run with the normal performance policy suite."""
+import importlib.util
 import json
 from pathlib import Path
+import tempfile
 import tomllib
 import unittest
+from unittest.mock import Mock
 
 
 class ReleaseTests(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location('verify', 'scripts/verify-package.py')
+        verify = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(verify)
+        self.verify = verify
+
+    def test_mac_upgrade_then_clean_removal(self):
+        verify = self.verify
+        verify.windows = False
+        with tempfile.TemporaryDirectory() as root:
+            app = Path(root) / 'Toolbox.app'
+            for _ in range(2):
+                (app / 'Contents').mkdir(parents=True)
+                verify.uninstall(app)
+                self.assertEqual(list(Path(root).iterdir()), [])
+
+    def test_msi_reuses_uninstalled_nsis_location(self):
+        verify = self.verify
+        verify.windows = True
+        verify.run = Mock()
+        verify.check_installed = Mock()
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root) / 'install'
+            folder.mkdir()
+            msi = Path(root) / 'package.msi'
+            verify.verify_msi(msi, folder)
+            self.assertIn('INSTALLDIR='+str(folder), verify.run.call_args_list[0].args)
+            verify.check_installed.assert_called_once_with(folder)
+            self.assertIn('/x', verify.run.call_args_list[1].args)
+            (folder / 'offline-developer-toolbox.exe').touch()
+            with self.assertRaisesRegex(AssertionError, 'NSIS binary'):
+                verify.verify_msi(msi, folder)
+
     def test_manifest_and_inventory(self):
         package = json.loads(Path('package.json').read_text(encoding='utf8'))
         config = json.loads(Path('src-tauri/tauri.conf.json').read_text(encoding='utf8'))
