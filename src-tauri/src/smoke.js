@@ -36,6 +36,11 @@
     ['Color Converter', 'sRGB'],
     ['Color Palette Generator', 'colors'],
     ['Color Contrast Checker', 'WCAG'],
+    ['Password Hashing', 'Argon2id · Password hash'],
+    ['AES Encryption', 'Encrypted · Authenticated JWE'],
+    ['ChaCha20 Encryption', 'Encrypted · Authenticated JWE'],
+    ['Key Derivation', 'Key derived'],
+    ['Digital Signature', 'Detached signature'],
     ['QR Code Generator', 'Correction M'],
   ]
   let step = 'send'
@@ -66,6 +71,16 @@
       button.click()
       step = 'verify'
     } else if (step === 'verify' && document.querySelector('.feedback')?.textContent.includes(samples[0][1])) {
+      if (samples[0][0] === 'Hash Generator') {
+        const algorithm = document.querySelector('select[aria-label="Algorithm"]')
+        algorithm.value = 'BLAKE3'
+        algorithm.dispatchEvent(new Event('change', { bubbles: true }))
+        step = 'blake'
+        return
+      }
+      samples.shift()
+      step = 'next'
+    } else if (step === 'blake' && document.querySelector('[aria-label="Output editor"]')?.textContent.includes('6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85')) {
       samples.shift()
       step = 'next'
     } else if (step === 'next' && !samples.length) {

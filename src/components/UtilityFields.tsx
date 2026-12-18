@@ -26,7 +26,7 @@ export function UtilityFields({ id, o, change, toolbar }: Props) {
   }
   if (toolbar) {
     if (id === 'hash' || id === 'hmac') return <>
-      {select('algorithm', 'Algorithm', [...(id === 'hash' ? ['MD5', 'SHA-1'] : []), 'SHA-256', 'SHA-384', 'SHA-512'])}
+      {select('algorithm', 'Algorithm', [...(id === 'hash' ? ['MD5', 'SHA-1'] : []), 'SHA-256', 'SHA-384', 'SHA-512', ...(id === 'hash' ? ['BLAKE3'] : [])])}
       {select('format', 'Output', ['Hex', 'Base64'])}
       {['MD5', 'SHA-1'].includes(o.algorithm) && <strong>Legacy · Insecure for security purposes</strong>}
     </>

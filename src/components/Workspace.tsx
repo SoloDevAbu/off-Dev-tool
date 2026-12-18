@@ -1,5 +1,6 @@
-import { lazy, Suspense, memo, useEffect, useRef, useState, type CSSProperties } from 'react'
-import { ArrowRight, ArrowRightToLine, ArrowLeftFromLine, Clipboard, Copy, Download, FileOutput, GripVertical, Maximize2, Minimize2, Trash2, Upload, X } from 'lucide-react'
+import { lazy, Suspense, memo, useEffect, useRef, useState } from 'react'
+import { ArrowRight, ArrowRightToLine, ArrowLeftFromLine, Clipboard, Copy, Download, FileOutput, Maximize2, Minimize2, Trash2, Upload, X } from 'lucide-react'
+import { Panels } from './Panels'
 import { Editor } from './Editor'
 import { Button } from './ui/button'
 import { IconButton } from './ui/common'
@@ -8,7 +9,7 @@ import { copy, exportText, mod, paste, type Preferences } from '../platform'
 import type { Tool } from '../registry'
 import { initial, type Options } from '../engine/options'
 import type { Result } from '../engine/tools'
-import { desktop, cancelChecksums, selectChecksums, saveQR } from '../platform'
+import { desktop, blake3Text, cancelChecksums, selectChecksums, saveQR } from '../platform'
 import { UtilityFields, Preview } from './UtilityFields'
 import MockEngine from '../engine/mock.worker?worker'
 import StrengthEngine from '../engine/strength.worker?worker'
@@ -82,13 +83,8 @@ function IdList({ ids, copyOne, noun }: { noun: string; ids: string[]; copyOne: 
 }
 
 export function Workspace({ navigate, tool, data, edit, prefs, setPrefs, notify, run, narrow, full, setFull }: Props) {
-  const [drag, setDrag] = useState<number>()
-  const container = useRef<HTMLDivElement>(null)
   const file = useRef<HTMLInputElement>(null)
   const target = useRef(false)
-  const stacked = narrow || prefs.stacked
-  const ratio = prefs.ratio
-  const clamp = (n: number) => Math.max(25, Math.min(75, Math.round(n)))
   const { input, output, second, result, request } = data
   const options = data.options ?? { ...initial, mode: tool.action }
   const Interactive = tool.engine === 'time' || tool.engine === 'cron' || tool.engine === 'color' ? interactive[tool.engine] : null
@@ -131,7 +127,7 @@ export function Workspace({ navigate, tool, data, edit, prefs, setPrefs, notify,
     let worker: Worker | undefined
     let deadline: ReturnType<typeof setTimeout> | undefined
     let cancelled = false
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
       const fail = (error: string) => {
         if (cancelled) return
         cancelled = true
@@ -139,6 +135,8 @@ export function Workspace({ navigate, tool, data, edit, prefs, setPrefs, notify,
         edit({ ...clear, error })
       }
       try {
+        const blake3 = desktop && hash && options.algorithm === 'BLAKE3' && !data.digests ? await blake3Text(input) : undefined
+        if (cancelled) return
         const Processor = tool.engine === 'time' ? TimeEngine : tool.engine === 'cron' ? CronEngine :
           tool.engine === 'color' ? ColorEngine : schema ? SchemaEngine : markdown ? MarkdownEngine :
           tool.id === 'sql' ? SqlEngine : tool.engine === 'text' ? TextEngine :
@@ -162,7 +160,7 @@ export function Workspace({ navigate, tool, data, edit, prefs, setPrefs, notify,
           else edit({ ...clear, output: response.output, result: response })
         }
         worker.onerror = () => fail('Worker failed. Check the input size or reset the workspace.')
-        worker.postMessage({ id: tool.id, input, second, options, file: data.file, source: data.source, digests: data.digests })
+        worker.postMessage({ id: tool.id, input: blake3 ? '' : input, blake3, second, options, file: data.file, source: data.source, digests: data.digests })
       } catch { fail('Could not start processing.') }
     }, request < 0 ? (tool.engine === 'color' ? 75 : 230) : 0)
     return () => { cancelled = true; clearTimeout(timer); clearTimeout(deadline); worker?.terminate() }
@@ -372,34 +370,12 @@ export function Workspace({ navigate, tool, data, edit, prefs, setPrefs, notify,
         {result?.table && options.table && <span>Preview · Up to 100 rows, 30 columns and 500 characters per cell</span>}
         {result?.expires !== undefined && <Expiry seconds={result.expires} />}
       </div>}
-    <div ref={container} className={'panels ' + (stacked ? 'stacked ' : '') + (full ? 'full' : '')}
-      style={{ '--split': (drag ?? ratio) + '%', '--code-size': prefs.fontSize + 'px' } as CSSProperties}>
     <input ref={file} type="file" hidden accept={hash || encodeFile ? undefined : 'text/*,.md,.txt,.log,.csv,.json,.jwt,.b64,.js,.jsx,.ts,.tsx,.html,.css,.scss,.sql,.xml,.yaml,.yml,.tsv'} onChange={event => {
       const item = event.target.files?.[0]
       event.target.value = ''
       if (item) load(target.current, item)
     }} />
-    {panel(false, input)}
-    {!full && <div role="separator" aria-label="Resize panels" aria-orientation={stacked ? 'horizontal' : 'vertical'}
-      aria-valuemin={25} aria-valuemax={75} aria-valuenow={drag ?? ratio} tabIndex={0} className="divider"
-      onDoubleClick={() => setPrefs({ ratio: 50 })}
-      onKeyDown={event => {
-        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
-          event.preventDefault()
-          setPrefs({ ratio: clamp(ratio + (['ArrowRight', 'ArrowDown'].includes(event.key) ? 5 : -5)) })
-        }
-      }}
-      onPointerDown={event => event.currentTarget.setPointerCapture(event.pointerId)}
-      onPointerMove={event => {
-        if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
-        const box = container.current!.getBoundingClientRect()
-        setDrag(clamp(100 * (stacked ? (event.clientY - box.top) / box.height : (event.clientX - box.left) / box.width)))
-      }}
-      onPointerCancel={() => setDrag(undefined)}
-      onPointerUp={() => { if (drag) setPrefs({ ratio: drag }); setDrag(undefined) }}>
-      <GripVertical />
-    </div>}
-    {panel(true, compare && !unified ? second : output)}
-    </div>
+    <Panels prefs={prefs} narrow={narrow} full={full} setPrefs={setPrefs}
+      left={panel(false, input)} right={panel(true, compare && !unified ? second : output)} />
   </>
 }

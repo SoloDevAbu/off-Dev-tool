@@ -64,7 +64,8 @@ async function file(mib, hash) {
     window.fileStart = last
   })
   if (hash) {
-    await page.getByLabel('Output editor').getByText(digest.digest('hex'), {exact:true}).waitFor()
+    const expected = hash === 'blake3' ? '193eb5862d079b25c0ca4c0193f944b561eca46689ceefdb6471ed1ba89e6300' : digest.digest('hex')
+    await page.getByLabel('Output editor').getByText(expected, {exact:true}).waitFor()
   } else if (mib > 2) await page.locator('.notice').filter({hasText:'2 MiB'}).waitFor()
   else await page.locator('.preview').nth(1).waitFor()
   return page.evaluate(() => {
@@ -83,14 +84,15 @@ try {
   report.totalBytes = size(readdirSync(dist, {recursive:true}).map(f => dist+'/'+f).filter(f=>statSync(f).isFile()))
   report.idle = await snapshot()
   const titles = await page.locator('.tile strong').allTextContents()
-  assert(titles.length >= 36)
+  assert(titles.length >= 41)
   for (const title of ['Unix Timestamp Converter', 'Timezone Converter', 'Cron Expression Tester',
-    'Cron Expression Explainer', 'Color Converter', 'Color Palette Generator', 'Color Contrast Checker']) {
+    'Cron Expression Explainer', 'Color Converter', 'Color Palette Generator', 'Color Contrast Checker',
+    'Password Hashing', 'AES Encryption', 'ChaCha20 Encryption', 'Key Derivation', 'Digital Signature']) {
     assert(titles.includes(title), 'Missing benchmark sample for ' + title)
   }
   assert.equal(report.idle.workers, 0)
-  assert(![...assets].some(path => /(?:TimePanel|CronPanel|ColorPanel|(?:time|cron|color)\.worker)-/.test(path)),
-    'Date, time or color assets eagerly loaded on Home')
+  assert(![...assets].some(path => /(?:CryptoWorkspace|TimePanel|CronPanel|ColorPanel|(?:time|cron|color)\.worker)-/.test(path)),
+    'Deferred tools eagerly loaded on Home')
   report.scrollFps = await page.evaluate(async () => {
     const el = document.querySelector('.page')
     const start = performance.now()
@@ -107,6 +109,10 @@ try {
     report.files.push({mib, [mib===1?'text':'reject']:text, sha256:await file(mib, true)})
     await page.locator('[aria-label="Clear input"]').click()
   }
+  await page.getByLabel('Algorithm').selectOption('BLAKE3')
+  report.blake3_10MiB = await file(10, 'blake3')
+  await page.locator('[aria-label="Clear input"]').click()
+  await page.getByLabel('Algorithm').selectOption('SHA-256')
   report.toolMs = {}
   const started = performance.now()
   let cycles = 0

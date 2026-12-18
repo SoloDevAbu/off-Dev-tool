@@ -42,7 +42,10 @@ def evaluate(browser, native, installer):
             messages.append(f"{name} median {median(values):.2f} exceeds {limit}")
     history = runs[-1].get('history', [])
     if len(history) > 40:
-        steady = [row['rss'] for row in history if row['seconds'] >= 300]
+        # A shutdown sample can contain only the exiting parent, hiding
+        # sustained WebView growth. Compare complete process tree readings.
+        steady = [row['rss'] for row in history if row['seconds'] >= 300
+                  and ('processes' not in row or len(row['processes']) >= 2)]
         if len(steady) > 10 and min(steady[-5:]) > max(steady[:5]) + 64:
             warnings.append('Sustained process-tree RSS growth above 64 MiB after warmup')
     return failures, warnings

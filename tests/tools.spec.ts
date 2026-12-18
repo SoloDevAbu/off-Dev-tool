@@ -753,3 +753,167 @@ test('palette fits a compact light workspace and bounds rapid changes', async ({
   expect(await page.locator('.instrument').evaluateAll(nodes => nodes.every(n => n.scrollWidth <= n.clientWidth + 1))).toBe(true)
   await capture(page,info,'palette-compact')
 })
+
+// Exercise the native Rust implementation via an isolated child pipe. The
+// application ships no HTTP service or browser-side security implementation.
+async function localRust(page:Page) {
+  const {spawn} = await import('node:child_process')
+  await page.exposeFunction('fixture', (job:unknown) => new Promise((resolve,reject) => {
+    const exe='src-tauri/target/debug/examples/crypto_fixture'+(process.platform==='win32'?'.exe':'')
+    const child=spawn(exe,[],{stdio:['pipe','pipe','ignore']})
+    let data=''
+    child.stdout.on('data',chunk=>data+=chunk.toString())
+    child.on('error',reject)
+    child.on('close',code=>{
+      if (code!==0) return reject(new Error('Rust fixture failed'))
+      try {resolve(JSON.parse(data))} catch {reject(new Error('Invalid fixture reply'))}
+    })
+    child.stdin.end(JSON.stringify(job))
+  }))
+  await page.evaluate(() => {
+    Object.assign(window,{isTauri:true,__TAURI_INTERNALS__:{
+      transformCallback:()=>1,
+      invoke:async (name:string,body:{job:unknown})=>{
+        if(name==='cancel_crypto')return
+        if(name!=='crypto_action')throw new Error('Unexpected command')
+        const reply = await (window as unknown as {fixture:(input:unknown)=>Promise<{Ok?:unknown,Err?:string}>}).fixture(body.job)
+        if(reply.Err)throw reply.Err
+        return reply.Ok
+      },
+    }})
+  })
+}
+
+test('Password Hashing verifies and rejects oversized bcrypt inputs',async ({page},info)=>{
+  await localRust(page)
+  await open(page,'Password Hashing')
+  await button(page,'Load sample').click()
+  await expect(page.getByLabel('Result',{exact:true})).toHaveValue(/^\$argon2id\$v=19\$m=65536,t=3,p=1\$/,{timeout:15000})
+  await capture(page,info,'password-hash')
+  await button(page,'Verify this hash').click()
+  await button(page,'Verify password').click()
+  await expect(page.locator('.feedback')).toHaveText('Verified',{timeout:15000})
+  await operation(page,'hash')
+  await page.getByLabel('Algorithm').selectOption('bcrypt')
+  await page.getByLabel('Password',{exact:true}).fill('🌎'.repeat(19))
+  await button(page,'Hash password').click()
+  await expect(page.locator('.feedback.invalid')).toContainText('72 UTF-8 bytes')
+})
+
+for(const [name,image] of [['AES Encryption','aes'],['ChaCha20 Encryption','chacha']]){
+  test(name+' authenticates, decrypts, rejects tampering and forgets input',async ({page},info)=>{
+    test.setTimeout(60000)
+    await localRust(page)
+    const messages:string[]=[]
+    page.on('console',m=>messages.push(m.text()))
+    await open(page,name)
+    await page.getByLabel('Key mode').selectOption('Raw key')
+    await button(page,'Generate key').click()
+    await expect(page.locator('.feedback')).toHaveText('Key generated')
+    if(image==='chacha')await page.getByLabel('Algorithm').selectOption('XC20P')
+    const fixture='Synthetic-only 😀 713'
+    await page.getByLabel('Message',{exact:true}).fill(fixture)
+    await button(page,'Encrypt').click()
+    await expect(page.locator('.feedback')).toContainText('Authenticated JWE')
+    const token=await page.getByLabel('Result',{exact:true}).inputValue()
+    expect(token.split('.')).toHaveLength(5)
+    await capture(page,info,image)
+    await button(page,'Decrypt this result').click()
+    await button(page,'Decrypt').click()
+    await expect(page.getByLabel('Result',{exact:true})).toHaveValue(fixture)
+    await page.getByLabel('Encrypted data',{exact:true}).fill(token.slice(0,-8)+(token.at(-8)==='A'?'B':'A')+token.slice(-7))
+    await button(page,'Decrypt').click()
+    await expect(page.locator('.feedback.invalid')).toContainText('Authentication failed')
+    await expect(page.getByLabel('Result',{exact:true})).toHaveValue('')
+    await page.locator('nav [aria-label="Home"]').click()
+    await open(page,name)
+    await expect(page.getByLabel('Message',{exact:true})).toHaveValue('')
+    await expect(page.getByLabel('Password',{exact:true})).toHaveValue('')
+    expect(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]))).not.toContain(fixture)
+    expect(messages.join('')).not.toContain(fixture)
+  })
+}
+test('Key Derivation masks keys and guards secret export',async ({page},info)=>{
+  await localRust(page)
+  await open(page,'Key Derivation')
+  await button(page,'Load sample').click()
+  await expect(page.locator('.feedback')).toHaveText('Key derived',{timeout:15000})
+  await expect(page.getByLabel('Result',{exact:true})).toBeHidden()
+  await capture(page,info,'derive')
+  await button(page,'Export').click()
+  await expect(page.getByRole('dialog')).toContainText('unencrypted')
+  await button(page,'Cancel').click()
+  await button(page,'Reveal derived key').click()
+  await expect(page.getByLabel('Result',{exact:true})).toHaveValue(/^[a-f0-9]{64}$/)
+  await page.getByLabel('Key bytes').fill('999')
+  await button(page,'Derive key').click()
+  await expect(page.locator('.feedback.invalid')).toContainText('16 to 64')
+})
+
+test('Digital Signature masks the seed, signs, verifies and reports tampering',async ({page},info)=>{
+  await localRust(page)
+  await open(page,'Digital Signature')
+  await button(page,'Generate pair').click()
+  await expect(page.getByLabel('Private seed')).toHaveAttribute('type','password')
+  await expect(page.locator('.feedback')).toHaveText('Key generated')
+  await button(page,'Export private key').click()
+  await expect(page.getByRole('dialog')).toContainText('unencrypted')
+  await button(page,'Cancel').click()
+  await page.getByLabel('Message',{exact:true}).fill('Synthetic test · π')
+  await button(page,'Sign').click()
+  await expect(page.locator('.feedback')).toHaveText('Detached signature')
+  await capture(page,info,'signature')
+  await button(page,'Verify this signature').click()
+  await button(page,'Verify signature').click()
+  await expect(page.locator('.feedback')).toHaveText('Verified')
+  await page.getByLabel('Message',{exact:true}).fill('Modified')
+  await button(page,'Verify signature').click()
+  await expect(page.locator('.feedback.invalid')).toContainText('Verification failed')
+})
+
+test('BLAKE3 checksums share text, import, comparison and copy actions',async ({page},info)=>{
+  await open(page,'Hash Generator')
+  await button(page,'Load sample').click()
+  await page.getByLabel('Algorithm').selectOption('BLAKE3')
+  const hex='6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85'
+  await expect(output(page)).toHaveText(hex)
+  await upload(page,'abc')
+  await page.getByLabel('Expected checksum').fill(hex)
+  await expect(page.locator('.feedback')).toContainText('Verified match')
+  await capture(page,info,'blake3')
+  await page.getByRole('combobox',{name:'Output',exact:true}).selectOption('Base64')
+  await expect(output(page)).toHaveText(Buffer.from(hex,'hex').toString('base64'))
+  await checkCopy(page,Buffer.from(hex,'hex').toString('base64'))
+})
+
+test('crypto preview stays native-only outside Tauri',async ({page})=>{
+  await open(page,'AES Encryption')
+  await expect(button(page,'Encrypt')).toBeDisabled()
+  await expect(page.getByText('Desktop required',{exact:true})).toBeVisible()
+})
+
+test('Digital Signature imports line-terminated keys and verifies the RFC 8032 pair', async ({page}) => {
+  await localRust(page)
+  await open(page, 'Digital Signature')
+  const keyFile = (label:string, hex:string) => page.getByLabel(label,{exact:true}).setInputFiles({
+    name:'fixture.txt', mimeType:'text/plain', buffer:Buffer.from(hex+'\r\n'),
+  })
+  const seed = '9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60'
+  const publicKey = 'd75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a'
+  await keyFile('Import key', seed)
+  await expect(page.getByLabel('Private seed')).toHaveValue(seed)
+  await paste(page, 'Synthetic message')
+  await expect(page.getByLabel('Message',{exact:true})).toHaveValue('Synthetic message')
+  await button(page, 'Sign').click()
+  await expect(page.getByLabel('Public key',{exact:true})).toHaveValue(publicKey)
+  await button(page, 'Verify this signature').click()
+  await page.getByLabel('Public key',{exact:true}).fill('')
+  await keyFile('Import public', publicKey)
+  await expect(page.getByLabel('Public key',{exact:true})).toHaveValue(publicKey)
+  await button(page,'Verify signature').click()
+  await expect(page.locator('.feedback')).toHaveText('Verified')
+  await operation(page,'sign')
+  await keyFile('Import key',seed.slice(0,32)+'\n'+seed.slice(32))
+  await expect(page.locator('.feedback.invalid')).toContainText('single-line')
+  await expect(page.getByLabel('Private seed')).toHaveValue('')
+})

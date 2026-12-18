@@ -2,6 +2,7 @@
 #[cfg(feature = "native-smoke")]
 mod bench;
 mod checksum;
+mod crypto;
 
 #[cfg(feature = "native-smoke")]
 #[tauri::command]
@@ -34,6 +35,7 @@ async fn export_text(
     if !matches!(
         filename,
         "output.txt"
+            | "secret-key.txt"
             | "output.md"
             | "output.json"
             | "comparison.json"
@@ -60,7 +62,8 @@ async fn export_text(
         return Ok(bytes.as_slice() == [0, 127, 128, 255]);
     }
     let filename = filename.to_owned();
-    let bytes = bytes.to_owned();
+    let secret = filename == "secret-key.txt";
+    let bytes = zeroize::Zeroizing::new(bytes.to_owned());
     tauri::async_runtime::spawn_blocking(move || {
         let Some(file) = app
             .dialog()
@@ -71,7 +74,16 @@ async fn export_text(
             return Ok(false);
         };
         let path = file.into_path().map_err(|err| err.to_string())?;
-        std::fs::write(path, bytes).map_err(|err| err.to_string())?;
+        if secret {
+            use std::io::Write;
+            let error = "Choose a new, writable key file.";
+            let mut stage =
+                tempfile::NamedTempFile::new_in(path.parent().ok_or(error)?).map_err(|_| error)?;
+            stage.write_all(&bytes).map_err(|_| error)?;
+            stage.persist_noclobber(path).map_err(|_| error)?;
+        } else {
+            std::fs::write(path, &*bytes).map_err(|err| err.to_string())?;
+        }
         Ok(true)
     })
     .await
@@ -92,6 +104,9 @@ fn main() {
     #[cfg(not(feature = "native-smoke"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
         export_text,
+        crypto::crypto_action,
+        crypto::cancel_crypto,
+        checksum::blake3_text,
         checksum::cancel_hash,
         checksum::hash_file
     ]);
@@ -103,6 +118,9 @@ fn main() {
             interface_verified,
             smoke_timeout,
             export_text,
+            crypto::crypto_action,
+            crypto::cancel_crypto,
+            checksum::blake3_text,
             checksum::cancel_hash,
             checksum::hash_file
         ])

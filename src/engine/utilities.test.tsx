@@ -119,3 +119,18 @@ test('Base64 HMAC and checksums verify Unicode, empty inputs and malformed expec
     expect(await security({ ...job, id: 'hash', options: { ...options, expected: checksum } })).toMatchObject({ output: checksum, status: expect.stringContaining('Verified') })
   }
 })
+
+test('BLAKE3 official vectors, browser file fallback and native digest forwarding',async () => {
+  const empty = 'af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262'
+  const abc = '6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85'
+  const base = {id:'hash', input:'', second:'', options:settings({algorithm:'BLAKE3'})}
+  expect((await security(base)).output).toBe(empty)
+  expect((await security({...base,input:'abc'})).output).toBe(abc)
+  const b64 = Buffer.from(abc,'hex').toString('base64')
+  const result=await security({...base,digests:['','','','','',abc],options:{...base.options,format:'Base64',expected:b64}})
+  expect(result.output).toBe(b64)
+  expect(result.status).toContain('Verified')
+  expect((await security({...base,source:new File(['abc'],'fixture')})).output).toBe(abc)
+  expect((await security({...base,blake3:abc})).output).toBe(abc)
+  await expect(security({...base,id:'hmac'})).rejects.toThrow()
+})

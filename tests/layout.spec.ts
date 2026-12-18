@@ -7,7 +7,7 @@ test('all tools fit compact, intermediate and wide windows at 150% scaling', asy
   await page.goto('/')
   await page.locator('.tile').first().waitFor()
   const titles = await page.locator('.tile strong').allTextContents()
-  expect(titles.length).toBeGreaterThanOrEqual(36)
+  expect(titles.length).toBeGreaterThanOrEqual(41)
   const overflow: string[] = []
   for (const [width, height] of [[520, 460], [960, 640], [1440, 900]]) {
     await page.setViewportSize({ width, height })

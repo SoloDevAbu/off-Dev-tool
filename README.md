@@ -1,4 +1,4 @@
-# Offline Developer Toolbox 1.4.0
+# Offline Developer Toolbox 1.5.0
 
 A local desktop workspace for Windows x64 and Apple Silicon. Open a tool from Home, choose **Load sample** to try it with example data, or import your own input. The original text workspace remains available for unmodified text and Markdown.
 
@@ -13,7 +13,12 @@ A local desktop workspace for Windows x64 and Apple Silicon. Open a tool from Ho
 
 | Password Generator | Choose character groups or a custom alphabet, omit ambiguous symbols, and regenerate batches. Every selected group occurs at least once. The strength label estimates entropy per independently generated value under those settings. |
 | Random String Generator | Generate Web Crypto tokens from alphabetic, numeric, alphanumeric, hexadecimal or custom alphabets. |
-| Hash Generator | Hash UTF-8 editor text or import a file for byte-exact checksums. Compare an expected hex or Base64 value in the selected format. MD5 and SHA-1 are insecure legacy options. Use SHA-256, SHA-384 or SHA-512 for modern checksums. |
+| Hash Generator | Hash UTF-8 editor text or import a file for byte-exact checksums. Compare an expected hex or Base64 value in the selected format. MD5 and SHA-1 are insecure legacy options. Use BLAKE3, SHA-256, SHA-384 or SHA-512 for modern checksums. |
+| Password Hashing | Create a salted Argon2id hash or verify an encoded hash. Select bcrypt only for compatibility. |
+| AES Encryption | Encrypt or authenticate and decrypt text and files with AES-256-GCM. |
+| ChaCha20 Encryption | Choose ChaCha20-Poly1305 or XChaCha20-Poly1305. Match the algorithm and encoding when opening a message. |
+| Key Derivation | Derive a key with Argon2id or PBKDF2-HMAC-SHA256/512. Retain the salt, parameters and algorithm. |
+| Digital Signature | Generate an Ed25519 key pair, sign text or files and check detached signatures against a trusted public key. |
 | HMAC Generator | Sign UTF-8 messages with SHA-256, SHA-384 or SHA-512. Enter a masked UTF-8, hex or Base64 key. Paste the expected signature in the selected output format to verify. |
 | Mock Data Generator | Select fields, English, German or French locale and up to 5,000 records. An optional unsigned 32-bit seed repeats results under the same settings and Faker version. Preview 100 rows and export all rows as JSON, CSV or tab-separated text. CSV prefixes formula-like cells with an apostrophe. Synthetic data can coincide with real people. |
 | QR Code Generator | Encode text, HTTP(S) URLs, Wi-Fi details or a vCard. Choose 128–2,048 pixels, contrast and correction level. Copy a PNG image or export PNG or SVG. Anyone able to scan a Wi-Fi code can read its credentials. |
@@ -41,6 +46,14 @@ A local desktop workspace for Windows x64 and Apple Silicon. Open a tool from Ho
 | Color Converter | Pick or enter an sRGB color. Copy HEX, RGB, RGBA, HSL, HSLA, HSV, OKLCH or approximate device CMYK. |
 | Color Palette Generator | Build 2–16 colors using five harmonies, shades, tints or gradients. Lock swatches, regenerate and export CSS variables, JSON or a Tailwind theme extension in JSON. |
 | Color Contrast Checker | Compare WCAG 2.2 normal, large and interface thresholds. Preview the result and copy suggested opaque foregrounds where available. |
+
+### Desktop security tools
+
+Use the desktop app for the five new security panels. The browser preview displays their forms with execution disabled. BLAKE3 is part of Hash Generator in both environments. Desktop checksums use the official Rust implementation. The preview uses a bundled worker.
+
+Choose **Load sample** for a public example, then **Reset** before using private data. Run with the primary button or Ctrl/Cmd+Enter. Use the button below a result to transfer it into decryption or verification. Switching from signing to verification discards the private seed. Export a needed key first. The application has no recovery service. Never use a sample credential to protect data.
+
+Text input and encoded text are limited to 1 MiB each. To process binary data, choose **File** and run the operation to open the native file picker. Compact JWE accepts up to 8 MiB of plaintext. For larger files select **Raw key** and **Streaming v2** or choose **Ed25519ph** for signatures. Use a fresh key for each purpose. Save key material in a protected location, separately from the encrypted data. Key export is unencrypted and requires confirmation. Read [security limits and formats](SECURITY.md) before using the tools.
 
 ### Dates, schedules and color
 
@@ -72,7 +85,7 @@ Desktop file hashing reads 256 KiB blocks with RustCrypto and retains the digest
 
 ## Size limits
 
-Except for streaming file hashes, file import accepts up to 2 MiB. Use UTF-8 for text and Base64 Encode for arbitrary files. Tool processing runs in a cancellable local worker. Inputs above 2,097,152 UTF-16 units are rejected. Panels above 250,000 units show a read-only preview of the first 8,000 units. Processing, copying and exporting still use the full value. Replace large input with Import, Paste or Clear.
+Outside the desktop security tools and streaming file hashes, file import accepts up to 2 MiB. Use UTF-8 for text and Base64 Encode for arbitrary files. Tool processing runs in a cancellable local worker. Inputs above 2,097,152 UTF-16 units are rejected. Panels above 250,000 units show a read-only preview of the first 8,000 units. Processing, copying and exporting still use the full value. Replace large input with Import, Paste or Clear.
 
 JSON processing limits nesting to 256 levels, tokens to 500,000 and formatted text to 8,388,608 units. Comparison accepts up to 100,000 values and 8,388,608 total path characters per document. Extreme numeric exponents over 1,024 characters are rejected during comparison.
 
@@ -97,7 +110,7 @@ JSON processing limits nesting to 256 levels, tokens to 500,000 and formatted te
 
 ## Offline and privacy
 
-Tauri bundles the frontend, CodeMirror grammars and Lucide icons. Fonts come from the operating system. The app requires no account or internet service. Tauri Store writes preferences.json under the local app data directory. The browser preview uses local storage. Only UI choices and tool identifiers are persisted. Passwords, secret keys, JWTs, file contents and generated values stay in the active session. Use Reset to clear all workspace fields including secrets. Explicit exports and clipboard history can outlive the session. Editor contents and undo history live in memory. Explicit exports and clipboard copies are managed by the OS.
+Tauri bundles the frontend, CodeMirror grammars and Lucide icons. Fonts come from the operating system. The app requires no account or internet service. Tauri Store writes preferences.json under the local app data directory. The browser preview uses local storage. Only UI choices and tool identifiers are persisted. Leaving a security panel clears its fields. Passwords, secret keys, JWTs, file contents and generated values stay in the active session. Use Reset to clear all workspace fields including secrets. Explicit exports and clipboard history can outlive the session. Editor contents and undo history live in memory. Explicit exports and clipboard copies are managed by the OS.
 
 ## Development
 
@@ -120,13 +133,13 @@ Run these sequentially because Vite recreates dist and Tauri embeds it.
 
 | Command | Scope |
 | --- | --- |
-| `pnpm test` | All 36 tool engines, precision, Unicode, errors, large values, registry and preferences |
-| `pnpm test:rust` | Locked Rust tests of the local window configuration and streamed digests |
+| `pnpm test` | Frontend engines, precision, Unicode, errors, large values, registry and preferences |
+| `pnpm test:rust` | Locked Rust tests of the local window configuration and streamed digests, cryptographic vectors, rejection cases, streaming and cleanup |
 | `pnpm test:e2e` | Type check, production build, Chromium preview on port 4173, offline behavior, privacy, navigation, editor actions, files, preferences and screenshots |
-| `pnpm test:native` | Isolated smoke build, all 36 tools in the native webview and global shortcut registration cycle |
+| `pnpm test:native` | Isolated smoke build, all 41 tools in the native webview and global shortcut registration cycle |
 | `pnpm tauri build --ci --no-bundle` | Optimized host executable |
 
-In Cloud run `bash scripts/cloud-native.sh pnpm test:native`. Playwright writes JUnit results and screenshots under test-results and retains traces for failed cases.
+The Playwright suite builds a Rust example and sends synthetic jobs over a local pipe. This test adapter is excluded from production. Native smoke tests exercise real Tauri commands. In Cloud run `bash scripts/cloud-native.sh pnpm test:native`. Playwright writes JUnit results and screenshots under test-results and retains traces for failed cases.
 
 ## Extending the shell
 

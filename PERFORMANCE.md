@@ -97,3 +97,23 @@ Compare against the merged Phase 5.1 code at 6e6bcc2 and [the matching Desktop r
 The new runtime packages are Luxon 3.7.2, Croner 11.1.0, cronstrue 3.69.0 and Culori 4.0.2. Each is MIT licensed, with no new runtime transitive dependencies. The Luxon and Culori typings are development only. The registry lists no deprecations. Croner and cronstrue published updates in December 2026. Luxon and Culori last published the selected stable versions in 2025. Review maintenance again before upgrades. Bundled notices include the grants for commercial use and redistribution and the copyright notices.
 
 The locked production tree contains 168 frontend packages and 261 Rust packages across the two target trees. The npm bulk advisory check, pnpm audit and a locked-version comparison against RustSec advisory-db 6ec1da0 found no matches in checked vulnerability ranges. This is a point-in-time check.
+
+## Phase 7 · Cryptography and security
+
+Compare to the merged Phase 6 tree at a26c999. The [Phase 6 PR run](https://github.com/SoloDevAbu/off-Dev-tool/actions/runs/49856470414) recorded these baselines. Use the same runner images where possible. Keep actual post-change results in the PR with the exact tested SHA and downloadable JSON.
+
+| Host | First / warm ms | Idle / minimized CPU % | Idle MiB | Switch / search / type ms | Installer bytes |
+| --- | --- | --- | --- | --- | --- |
+| Windows 2022 x64 | 588 / 563 | 0 / 0 | 287.85 | 16 / 16 / 15 | 303,726,504 |
+| macOS 15 ARM64 | 3084 / 2321 | 0.045 / 0.03 | 157.2 | 18 / 17.5 / 17 | 5,269,409 |
+
+- Browser and native probes require at least 41 tools. Home must defer CryptoWorkspace. Browser samples time form presentation for the five desktop panels. The Playwright suite separately drives the Rust example over a pipe. The isolated native smoke app exercises the five operations through real IPC and checks a full BLAKE3 digest. The long native probe repeats sample operations including both password-based ciphers and both Argon2id panels.
+- The browser probe includes a 10 MiB BLAKE3 file fixture, independently checked through the native streaming path in Rust tests. Retain frame gap observations and the original SHA-256 tests. Use the same CPU and memory budgets as previous phases.
+- One blocking worker permit covers password operations, derivation, authenticated files and signatures. Cancelled tasks retain their permit until the primitive exits. Rust tests check this invariant, imported resource limits, multi-chunk streams, tamper rejection and cancellation cleanup. See SECURITY.md for the bounds and key handling policy.
+- The native growth warning now compares full process trees after warmup. An exiting parent-only reading can otherwise conceal WebView growth. Preserve the raw samples including shutdown.
+
+### Dependency review
+
+No new production JavaScript packages were needed. The target dependency inventory covers 168 frontend and 311 normal Rust packages across both desktop targets. The crate registry shows 2026 releases for the selected cryptography projects. AES-GCM 0.10.3 and ChaCha20-Poly1305 0.10.1 match the versions used by the pinned crypt-io 1.12.0 stream implementation, avoiding duplicate AEAD stacks. Review this choice when the stream library updates. It is a newer dependency with less deployment history. Its optional features are limited to streaming, OS randomness and zeroization.
+
+The locked versions were compared against non-withdrawn RustSec vulnerability entries at 34c4348. No vulnerable range matched in 69 advisory/version comparisons. pnpm audit returned no known vulnerabilities. These checks are time-limited and do not certify security. The new Rust dependencies have permissive commercial redistribution options. The bundled THIRD_PARTY_NOTICES.txt includes the selected terms and notices.

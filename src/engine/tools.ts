@@ -12,6 +12,7 @@ export interface Job {
   options: Options
   file?: Uint8Array
   source?: File
+  blake3?: string
   digests?: string[]
 }
 export interface Result {

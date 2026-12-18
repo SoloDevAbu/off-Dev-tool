@@ -13,6 +13,7 @@ import { EditorOptions, Settings, themes } from './components/Settings'
 import { IconButton, Modal, Notice } from './components/ui/common'
 import { Button } from './components/ui/button'
 
+const CryptoWorkspace = lazy(() => import('./components/CryptoWorkspace'))
 const Workspace = lazy(() => import('./components/Workspace').then(m => ({ default: m.Workspace })))
 
 type Popup = 'palette' | 'shortcuts' | 'options' | 'reset' | null
@@ -104,7 +105,12 @@ export function App() {
   function navigate(id: string) {
     setFull('')
     setNotice(undefined)
-    if (page !== id && active) setData(prev => leaveSession(prev, sessionKey))
+    if (page !== id && active) setData(prev => {
+      if (active.engine !== 'crypto' && !['hmac','strength','jwt','password','random','hash'].includes(page)) return leaveSession(prev, sessionKey)
+      const next = { ...prev }
+      delete next[sessionKey]
+      return next
+    })
     setPage(id)
     setDrawer(false)
     setQuery('')
@@ -113,6 +119,7 @@ export function App() {
   function run() {
     if (!active) return
     setFull('')
+    if (active.engine === 'crypto') return document.querySelector<HTMLButtonElement>('[data-crypto-run]')?.click()
     if (!active.run) { edit({ request: Math.max(0, session.request) + 1 }); return }
     if (!session.input) return
     try { edit({ output: active.run(session.input) }) }
@@ -289,8 +296,10 @@ export function App() {
           <IconButton label="Workspace settings" icon={Settings2} onClick={() => show('options')} />
         </div>
         <Suspense fallback={<div className="empty" role="status">Opening workspace…</div>}>
+        {active.engine === 'crypto' ? <CryptoWorkspace key={page + session.revision} tool={active}
+          sample={!!session.request} notify={notify} prefs={prefs} setPrefs={update} narrow={narrow} full={full} setFull={setFull} /> :
         <Workspace key={page} tool={active} prefs={prefs} setPrefs={update} data={session}
-          navigate={navigate} edit={edit} notify={notify} run={run} narrow={narrow} full={full} setFull={setFull} />
+          navigate={navigate} edit={edit} notify={notify} run={run} narrow={narrow} full={full} setFull={setFull} />}
         </Suspense>
       </> : <div className="page">
         {page === 'home' ? <div className="home">

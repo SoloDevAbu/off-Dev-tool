@@ -1,0 +1,35 @@
+# Security model for 1.5
+
+These tools process local inputs on a trusted desktop. They do not establish identity, store keys, recover passwords, contact a server or protect against a compromised machine. Verify the source of a public key or expected checksum independently. A matching unkeyed checksum alone does not authenticate a file. No independent security audit or regulatory certification is claimed.
+
+## Credentials and work limits
+
+- Passwords are single-line UTF-8, 1–1,024 bytes without normalization. The recommended password hash is Argon2id v19 in PHC form. Defaults are 64 MiB, three passes, one lane and 32 bytes. Accepted costs are 19–128 MiB and 2–6 passes. Verification accepts 1–4 lanes and 16–64 output bytes. Imported hashes outside the supported profile are rejected before running the password function.
+- bcrypt generates 2b at cost 12 by default, selectable from 10–14. Legacy verification accepts 2a, 2b and 2y at costs 4–14. Both directions reject NUL and anything longer than 72 UTF-8 bytes, including multibyte text. Hashing generates a new 16-byte OS-random salt. Verification uses library password verification functions.
+- Derivation supports Argon2id with one lane or PBKDF2-HMAC with SHA-256 at 600,000–2,000,000 iterations or SHA-512 at 210,000–2,000,000. Output is 16–64 bytes, encoded in hex or standard Base64. A blank salt generates 16 random bytes. A supplied hex salt must encode 16–64 bytes. Record the returned salt and all parameters to reproduce the key. Use fresh salts for separate purposes.
+
+## Encryption profiles
+
+- Compact JWE follows RFC 7516 and RFC 7518. The protected header includes the required numeric version field `v` equal to 1, `alg` and `enc`. The exact encoded header is authenticated. Supported content algorithms are A256GCM, C20P and XC20P. The ChaCha identifiers use the JOSE draft conventions and have limited support in external tools. Five unpadded Base64url segments carry the message. Optional Hex or Base64 wraps the entire compact ASCII serialization. The outer encoding is not encryption.
+- Password mode uses PBES2-HS512+A256KW with a fresh 16-byte p2s, p2c fixed at 210,000 and a random 256-bit content key per message. Raw mode uses dir with a 32-byte key. Use a strong password to resist offline guessing. Do not use a password as a raw key.
+- Rust obtains fresh random bytes from the OS with getrandom and rejects failures. Compact IVs are 96 bits for AES-GCM and ChaCha20-Poly1305, 192 bits for XChaCha20-Poly1305. Tags are 128 bits. There is no user IV setting. Random uniqueness is probabilistic, with no persistent usage counter across installations. Never reuse a nonce with a key. Use a new key per purpose, rotate keys well before large message counts and keep raw keys separate across algorithms and formats.
+- Compact text and encoded text each have a 1 MiB limit. Compact files allow 8 MiB plaintext and up to 24 MiB encoded input. For larger files select raw-key binary streaming. This uses the published [crypt-io 1.12.0 stream format](https://docs.rs/crate/crypt-io/1.12.0/source/docs/FILE_FORMAT.md), version 2 only. The crate handles the random 32-byte salt, HKDF-SHA256 file subkey and nonce prefix, frame counters, authenticated chunks and final frame. Chunk sizes over 1 MiB are rejected. The format is less widely deployed than JWE. Keep a compatible reader and test recovery. No independent review of this integration was identified.
+- The picker runs in Rust. Compact plaintext is returned only on successful authentication. Streamed decryption checks the entire file including finalization before staging output, then authenticates again during the write. Use stable, trusted local directories and do not change sources during processing. Successful encryption, decryption and secret key exports publish a new file without replacing an existing name. Normal errors and cancellation drop temporary files. A crash or filesystem snapshot may retain staged data.
+
+## Signatures and checksums
+
+Ed25519 uses a 32-byte private seed, a 32-byte public key and detached 64-byte signatures. Key and signature encodings can be selected separately as hex or standard Base64. PEM, SSH and expanded key pairs are unsupported. Pure Ed25519 supports UTF-8 text and files up to 8 MiB. For larger files choose RFC 8032 Ed25519ph with SHA-512 and an empty context on both sides. The two signature variants are incompatible. Verification uses dalek strict APIs. Signing leaves the content readable.
+
+Desktop BLAKE3 uses the official Rust crate in unkeyed 32-byte mode. Imported files share the streaming checksum pass. Browser preview uses the existing noble hashes worker for BLAKE3. The five Rust-only tools require the desktop app.
+
+## Local data handling
+
+Only preferences and tool IDs go into the store. The security forms use mounted fields, clear on exit and ignore stale responses. Private seed and raw and derived key exports require explicit confirmation. Those files are **unencrypted**. Protect the destination directory and avoid shared drives. Clipboard history, screenshots, exports and OS recent-file lists are outside the application's control. Public sample credentials must never protect actual data.
+
+The Rust job, reply and selected key and message buffers use zeroize on drop. Webview strings, IPC serialization, allocator and library copies, OS swap and crash dumps can retain bytes. Clearing fields does not guarantee physical erasure. One crypto worker admits a job at a time. Cancellation checks run between chunks and around bounded library calls. A running primitive or modal file picker may have to finish before the slot is released. Cancellation cannot recall an already committed file.
+
+## Review and reporting
+
+Cargo.lock pins crate versions. The security additions use permissive redistribution options with attributions in THIRD_PARTY_NOTICES.txt. Recheck RustSec, npm advisories, maintenance and licensing on upgrades. Reference tests include NIST AES-GCM, RFC 8439, XChaCha draft A.1, RFC 8032, official BLAKE3 vectors, upstream password hashes and independent jose, Python hashlib and crypt-io Python fixtures. Test coverage cannot exclude implementation flaws or side channels.
+
+Use private vulnerability reporting on GitHub where enabled, or contact the maintainer privately. Supply a version, platform and a minimal synthetic reproduction. Do not submit actual passwords, tokens, keys or confidential files.
