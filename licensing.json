@@ -1,0 +1,7 @@
+{
+  "product": "com.solodevabu.offlinetoolbox",
+  "trialDays": 14,
+  "plan": "lifetime",
+  "deviceLimit": 2,
+  "tools": ["*"]
+}

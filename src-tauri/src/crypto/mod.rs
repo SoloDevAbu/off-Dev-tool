@@ -248,6 +248,18 @@ pub async fn crypto_action(
     job.validate()?;
     let permit = Permit::acquire(id)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let tool = match job.action.as_str() {
+            "derive" | "salt" => "derive",
+            "pair" | "sign" | "check" => "signature",
+            "key" | "encrypt" | "decrypt" => match job.algorithm.as_str() {
+                "A256GCM" => "aes",
+                "C20P" | "XC20P" => "chacha",
+                _ => return Err(INVALID),
+            },
+            "hash" | "verify" => "passwordHash",
+            _ => return Err(INVALID),
+        };
+        crate::license::require(&app, tool)?;
         permit.check()?;
         if job.file {
             return files::choose(app, &job, &permit, progress);

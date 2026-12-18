@@ -15,6 +15,8 @@ jobs:
     # require reviewers. Never expose signing credentials to pull requests.
     if: github.ref == 'refs/heads/main'
     environment: release-signing
+    env:
+      TOOLBOX_LICENSE_PUBLIC: ${{ vars.TOOLBOX_LICENSE_PUBLIC }}
     runs-on: ${{ inputs.target == 'windows' && 'windows-2022' || 'macos-15' }}
     timeout-minutes: 60
     steps:
@@ -28,6 +30,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
+      - run: node scripts/check-license.mjs production
       - run: pnpm install --frozen-lockfile
       - name: Sign and verify Windows binaries and installers
         if: runner.os == 'Windows'

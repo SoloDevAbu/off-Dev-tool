@@ -91,7 +91,7 @@ try {
     assert(titles.includes(title), 'Missing benchmark sample for ' + title)
   }
   assert.equal(report.idle.workers, 0)
-  assert(![...assets].some(path => /(?:CryptoWorkspace|TimePanel|CronPanel|ColorPanel|(?:time|cron|color)\.worker)-/.test(path)),
+  assert(![...assets].some(path => /(?:LicensePanel|Expired|CryptoWorkspace|TimePanel|CronPanel|ColorPanel|(?:time|cron|color)\.worker)-/.test(path)),
     'Deferred tools eagerly loaded on Home')
   report.scrollFps = await page.evaluate(async () => {
     const el = document.querySelector('.page')

@@ -3,6 +3,7 @@
 mod bench;
 mod checksum;
 mod crypto;
+mod license;
 mod storage;
 
 #[cfg(feature = "native-smoke")]
@@ -107,6 +108,10 @@ fn main() {
 
     #[cfg(not(feature = "native-smoke"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
+        license::license_status,
+        license::license_import,
+        license::license_repair,
+        license::license_portal,
         storage::load_preferences,
         storage::save_preferences,
         storage::diagnostic,
@@ -124,6 +129,10 @@ fn main() {
             bench::measure,
             interface_verified,
             smoke_timeout,
+            license::license_status,
+            license::license_import,
+            license::license_repair,
+            license::license_portal,
             storage::load_preferences,
             storage::save_preferences,
             storage::diagnostic,

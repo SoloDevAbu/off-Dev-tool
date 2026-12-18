@@ -349,3 +349,18 @@ nav p[role=status] { padding: 8px 12px; font-size: 13px; color: var(--muted); }
 @media (min-height: 561px) {
   .panels.stacked:not(.full) { grid-template-rows: clamp(126px, calc(var(--split) - 10px), 100% - 146px) 20px minmax(0,1fr); }
 }
+
+.license-row { display:flex; width:100%; align-items:center; gap:10px; padding:12px; font-size:13px; border:1px solid var(--border); border-radius:6px; }
+.license-row strong { font-weight:550; text-align:left; }
+.license-row span { margin-left:auto; color:var(--accent); }
+.license-row svg,.recovery h2 svg { height:17px; width:17px; color:var(--accent); flex:none; }
+.license-row:hover { background:var(--hover); }
+.license-warning,footer .btn.license-warning { color:var(--orange); font-size:12px; }
+div.license-warning { padding:8px 20px 0; }
+.recovery h2 { gap:9px; font-size:16px; }
+.recovery p { margin-bottom:16px; }
+@media(max-width:610px) {
+  footer { gap:6px;padding-inline:10px;font-size:0; }
+  footer span,footer .btn { font-size:11px; }
+  .license-row { padding:9px; font-size:12px; gap:6px; }
+}

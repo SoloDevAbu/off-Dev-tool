@@ -1,9 +1,11 @@
-# Offline Developer Toolbox 1.5.1 third-party software
+# Offline Developer Toolbox 1.6.0 third-party software
 
 This inventory accompanies THIRD_PARTY_NOTICES.txt, which contains the copyright
 notices, full license terms and source links for unmodified MPL components.
 Keep both files with redistributed copies. The desktop app uses system fonts,
 local Lucide icons and the project icon. No fonts are redistributed.
+Licensing reuses ed25519-dalek and the existing Rust libraries. The separate
+mock service uses Node built-ins and is not shipped in either installer.
 
 SBOM.cdx.json lists locked packages, versions, declared licenses and checksums.
 Required scope is the conservative union of the frontend production tree and

@@ -1,4 +1,4 @@
-# Security model for 1.5
+# Security model for 1.6
 
 These tools process local inputs on a trusted desktop. They do not establish identity, store keys, recover passwords, contact a server or protect against a compromised machine. Verify the source of a public key or expected checksum independently. A matching unkeyed checksum alone does not authenticate a file. No independent security audit or regulatory certification is claimed.
 
@@ -43,3 +43,9 @@ Desktop preferences retain the legacy toolbox.preferences envelope. Only bounded
 Desktop diagnostics use diagnostics.log under the application data directory. Records contain Unix seconds and an enum value for a failed operation. There is no free-form message field. The file is capped at 32 KiB, trimmed on write and never uploaded. The frontend suppresses duplicate events for 30 seconds. Release panic handling after initialization omits the payload and backtrace. Platform crash reporting, browser internals, clipboard managers, third-party code, OS file history and swap remain outside these guarantees. The app provides no remote crash reporter. Production packages exclude the smoke feature and test adapter.
 
 The limits of this review include OS-level traffic attribution, native dialogs, sleep/wake, malicious local filesystem races, independent cryptographic review and physical disk or power loss. Follow RELEASE_CHECKLIST.md before distribution.
+
+## Licensing boundary
+
+Only the system browser handles purchase keys. Desktop Rust receives a public, installation-specific signed code. The verifier bounds input, selects a pinned Ed25519 public key, checks the signature over the original bytes, validates the product, environment, device, plan, validity and tool list, and only then atomically replaces the prior record. The stored order identifier and key suffix cannot authorize account actions. Keep desktop activation and local diagnostics separate from preferences. The webview receives status and entitlement metadata only from native reads.
+
+The external launch command accepts a boolean, with an allowlisted origin and fixed path. The development profile probes loopback only upon that explicit action. No provider SDK, HTTP privileges or arbitrary URI command are granted to the webview. No service credential belongs on the device. The mock test key has no commercial authority. See LICENSING.md for local enforcement, profile cloning, clock rollback and delayed offline revocation risks. Approve the authentication, auditing and secret custody of any future live backend separately.

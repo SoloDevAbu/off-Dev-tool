@@ -67,6 +67,7 @@ fn checksums(
 pub async fn hash_file(app: tauri::AppHandle) -> Result<Option<(String, Vec<String>)>, String> {
     let job = GENERATION.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
     tauri::async_runtime::spawn_blocking(move || {
+        crate::license::require(&app, "hash")?;
         let Some(selection) = app.dialog().file().blocking_pick_file() else {
             return Ok(None);
         };
@@ -112,16 +113,17 @@ fn cancellation_stops_the_next_read() {
 }
 
 #[tauri::command]
-pub async fn blake3_text(input: String) -> Result<String, &'static str> {
+pub async fn blake3_text(app: tauri::AppHandle, input: String) -> Result<String, &'static str> {
     if input.len() > 8 * 1024 * 1024 {
         return Err("Input too large.");
     }
     tauri::async_runtime::spawn_blocking(move || {
+        crate::license::require(&app, "hash")?;
         let input = zeroize::Zeroizing::new(input);
-        blake3::hash(input.as_bytes()).to_hex().to_string()
+        Ok(blake3::hash(input.as_bytes()).to_hex().to_string())
     })
     .await
-    .map_err(|_| "Hash task failed.")
+    .map_err(|_| "Hash task failed.")?
 }
 
 #[test]

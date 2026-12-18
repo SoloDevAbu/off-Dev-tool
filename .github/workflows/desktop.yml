@@ -53,6 +53,10 @@ jobs:
           node scripts/check-npm.mjs
           pnpm exec playwright install chromium
           mkdir -p test-results
+      - name: Verify mock licensing and payment lifecycle
+        run: |
+          node scripts/check-license.mjs development
+          pnpm test:backend 2>&1 | tee test-results/backend.log
       - name: Frontend unit tests
         run: pnpm exec vitest run --reporter=default --reporter=junit --outputFile.junit=test-results/frontend.xml
       - name: Production browser tests
@@ -129,10 +133,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          id=17090372831
-          if [[ "$RUNNER_OS" == macOS ]]; then id=17090408667; fi
+          id=17215213974
+          if [[ "$RUNNER_OS" == macOS ]]; then id=17217100964; fi
           if gh api "repos/${{ github.repository }}/actions/artifacts/$id/zip" > "$RUNNER_TEMP/fixture.part"; then
-            mv "$RUNNER_TEMP/fixture.part" "$RUNNER_TEMP/phase7.zip"
+            mv "$RUNNER_TEMP/fixture.part" "$RUNNER_TEMP/phase8.zip"
           else
             echo "::warning::Previous installer unavailable. Upgrade verification blocked."
           fi

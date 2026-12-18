@@ -1,11 +1,11 @@
 # Development instructions
 
-Use the existing checkout. Cloud tasks are isolated. Create a worktree only on explicit request. V1.5.1 covers 41 tools and the text workspace. Phase 8 covers readiness only. Do not add utilities, activation or payment features. Read PRODUCTION_READINESS.md and RELEASE_CHECKLIST.md before changing packaging. Do not merge or publish without explicit authorization.
+Use the existing checkout. Cloud tasks are isolated. Create a worktree only on explicit request. V1.6.0 covers 41 tools, the text workspace and offline licensing. Keep billing development-only pending approval. Do not deploy, charge users or add utilities. Read PRODUCTION_READINESS.md and RELEASE_CHECKLIST.md before changing packaging. Do not merge or publish without explicit authorization.
 
 - Read README.md for commands. In Codex Cloud run `source scripts/cloud-env.sh` from the repository root in every shell. Run `bash scripts/cloud-setup.sh` for missing dependencies.
 - Use pnpm and Cargo with the committed lockfiles. Review license, maintenance and advisories before adding dependencies. Keep shadcn/ui components local.
 - Register tools as default exports in src/tools/*.tool.ts. Keep IDs stable and test discovery, validation and expected output. Reuse the shared workspace, registry, shortcuts and platform adapters.
-- Keep editor sessions in memory. Persist only explicitly defined preferences and tool IDs. Keep runtime assets local and avoid telemetry, remote APIs, CDNs and automatic updates. Limit Tauri permissions to the main window and required commands.
+- Keep editor sessions in memory. Persist only explicitly defined preferences, tool IDs and separate public activation state. Keep runtime assets local and avoid telemetry, remote APIs, CDNs and automatic updates. Limit Tauri permissions to the main window and required commands.
 - Run `pnpm test`, `pnpm test:rust`, `pnpm test:e2e` and the native smoke check sequentially. In Cloud use `bash scripts/cloud-native.sh pnpm test:native`. Keep smoke hooks behind native-smoke with the separate smoke configuration.
 - Inspect production screenshots in dark and light modes and at compact sizes. Inspect both Desktop jobs and verified artifacts using the README commands. Report unverified platforms. Keep generated builds, screenshots and credentials out of Git.
 
@@ -50,3 +50,10 @@ Use the existing checkout. Cloud tasks are isolated. Create a worktree only on e
 - Only fixed diagnostic codes may cross IPC. Never attach exception messages, inputs, paths or stacks. Preserve release panic redaction and the 32 KiB cap.
 - Run the lock checks in README.md. Regenerate the inventory when either lockfile changes. Review license terms and source links before committing the generated files. Check installed notices, architecture, checksums and the absence of smoke code.
 - Keep signing manual and restricted to protected main with the release-signing environment. Require explicit human approval for distribution. Never pass secrets to pull requests. Replace the digest-pinned upgrade fixture with a trusted reviewed installer before expiry.
+
+## Licensing
+
+- Read LICENSING.md, PAYMENT_INTEGRATION.md, BACKEND_SETUP.md and PRODUCTION_CONFIGURATION.md. Keep trial and seat defaults in licensing.json. Keep backend code, databases and signing credentials outside the app. No live payments or provider selection without approval.
+- The Rust gate authorizes each native operation from its action and algorithm. Add matching checks when introducing protected commands. Keep cancellation, recovery and explicit exports available. Do not grant network or general browser-opening permissions to the webview.
+- Keep desktop trust profiles separate. No mock signer or private keys in the desktop build. Protect public configuration changes through code review. Use synthetic data in local portal tests. Reserve 127.0.0.1 port 47831 for tests. Never log keys, signed statements, payloads or IPC arguments.
+- Run pnpm test:backend before the existing sequence. Use tests/license.spec.ts with the license_fixture child process, license::tests, the native trial smoke test and the release signing-profile checks. Preserve the lazy Home guard and offline verification timing test. Test existing-grant upgrades and mode separation.
