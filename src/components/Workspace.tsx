@@ -9,7 +9,7 @@ import { copy, exportText, mod, paste, type Preferences } from '../platform'
 import type { Tool } from '../registry'
 import { initial, type Options } from '../engine/options'
 import type { Result } from '../engine/tools'
-import { desktop, blake3Text, cancelChecksums, selectChecksums, saveQR } from '../platform'
+import { diagnose, desktop, blake3Text, cancelChecksums, selectChecksums, saveQR } from '../platform'
 import { UtilityFields, Preview } from './UtilityFields'
 import MockEngine from '../engine/mock.worker?worker'
 import StrengthEngine from '../engine/strength.worker?worker'
@@ -131,6 +131,7 @@ export function Workspace({ navigate, tool, data, edit, prefs, setPrefs, notify,
       const fail = (error: string) => {
         if (cancelled) return
         cancelled = true
+        diagnose('Worker')
         worker?.terminate()
         edit({ ...clear, error })
       }
@@ -159,11 +160,18 @@ export function Workspace({ navigate, tool, data, edit, prefs, setPrefs, notify,
           if (response.error) edit({ ...clear, error: response.error })
           else edit({ ...clear, output: response.output, result: response })
         }
-        worker.onerror = () => fail('Worker failed. Check the input size or reset the workspace.')
+        worker.onerror = event => {
+          event.preventDefault()
+          fail('Worker failed. Check the input size or reset the workspace.')
+        }
+        worker.onmessageerror = () => fail('Could not read the result. Try a smaller input.')
         worker.postMessage({ id: tool.id, input: blake3 ? '' : input, blake3, second, options, file: data.file, source: data.source, digests: data.digests })
       } catch { fail('Could not start processing.') }
     }, request < 0 ? (tool.engine === 'color' ? 75 : 230) : 0)
-    return () => { cancelled = true; clearTimeout(timer); clearTimeout(deadline); worker?.terminate() }
+    return () => { cancelled = true; clearTimeout(timer); clearTimeout(deadline); if (worker) {
+      worker.onmessage = worker.onerror = worker.onmessageerror = null
+      worker.terminate()
+    } }
   }, [request, hidden, reading, input, second, data.options, data.file, data.source, data.digests, data.revision, tool])
 
   function update(values: Partial<Session>) {
@@ -244,6 +252,8 @@ export function Workspace({ navigate, tool, data, edit, prefs, setPrefs, notify,
       if (text.length > limit || text.includes('\0')) throw new Error()
       changeText(Interactive ? text.trim() : text.replace(/\r\n?/g, '\n'), right, true)
     } catch {
+      if (token !== generation.current) return
+      diagnose(item ? 'Import' : 'Clipboard')
       notify(Interactive ? 'Use a single UTF-8 value up to 256 characters.' : 'Could not read input. Use a nonempty file up to 2 MiB, UTF-8 for text, or paste with ' + mod + '+V.', true)
     }
   }
@@ -261,6 +271,7 @@ export function Workspace({ navigate, tool, data, edit, prefs, setPrefs, notify,
         notify('Output copied')
       }
     } catch {
+      diagnose(download ? 'Export' : 'Clipboard')
       notify(download ? 'Could not export the file.' : 'Clipboard access failed.', true)
     }
   }

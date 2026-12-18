@@ -5,9 +5,10 @@ import {
   Rows2, Search, Settings2, Settings as Cog, ShieldCheck, ChevronDown, SquareTerminal,
   Star, Terminal, X, type LucideIcon,
 } from 'lucide-react'
-import { categories, findTool, search, tools, upcoming, type Entry } from './registry'
-import { defaults, desktop, mod, readPreferences, savePreferences, setGlobal, type Preferences } from './platform'
+import { grouped, findTool, search, tools, type Entry } from './registry'
+import { defaults, desktop, diagnose, mod, readPreferences, savePreferences, setGlobal, type Preferences } from './platform'
 import { emptySession, leaveSession, type Session } from './session'
+import { WorkspaceBoundary } from './components/WorkspaceBoundary'
 import { Palette, type Command as Action } from './components/Palette'
 import { EditorOptions, Settings, themes } from './components/Settings'
 import { IconButton, Modal, Notice } from './components/ui/common'
@@ -35,6 +36,7 @@ function useMedia(query: string) {
 
 export function App() {
   const [prefs, set] = useState(defaults)
+  const writable = useRef(true)
   const savedPrefs = useRef(defaults)
   const [loaded, setLoaded] = useState(false)
   const [page, setPage] = useState('home')
@@ -62,7 +64,9 @@ export function App() {
   useEffect(() => {
     let current = true
     readPreferences().catch(() => {
-      notify('Could not load preferences.', true)
+      writable.current = false
+      diagnose('PreferencesRead')
+      notify('Preferences unavailable. Using temporary settings to protect the original file.', true)
       return defaults
     }).then(saved => {
       if (!current) return
@@ -81,9 +85,12 @@ export function App() {
     return () => { current = false }
   }, [])
   useEffect(() => {
-    if (!loaded || prefs === savedPrefs.current) return
+    if (!loaded || !writable.current || prefs === savedPrefs.current) return
     savedPrefs.current = prefs
-    savePreferences(prefs).catch(() => notify('Preferences could not be saved.', true))
+    savePreferences(prefs).catch(() => {
+      diagnose('PreferencesWrite')
+      notify('Preferences could not be saved. Check disk space and write access.', true)
+    })
   }, [loaded, prefs])
   useEffect(() => {
     document.documentElement.dataset.theme = prefs.theme === 'system' ? (light ? 'light' : 'dark') : prefs.theme
@@ -106,7 +113,7 @@ export function App() {
     setFull('')
     setNotice(undefined)
     if (page !== id && active) setData(prev => {
-      if (active.engine !== 'crypto' && !['hmac','strength','jwt','password','random','hash'].includes(page)) return leaveSession(prev, sessionKey)
+      if (active.engine !== 'crypto' && !(page === 'qr' && session.options?.secret) && !['hmac','strength','jwt','password','random','hash'].includes(page)) return leaveSession(prev, sessionKey)
       const next = { ...prev }
       delete next[sessionKey]
       return next
@@ -136,7 +143,7 @@ export function App() {
   function focusSearch() {
     if (compact) setDrawer(true)
     else update({ collapsed: false })
-    requestAnimationFrame(() => searchBox.current?.focus())
+    requestAnimationFrame(() => { searchBox.current?.focus(); searchBox.current?.select() })
   }
   function cycleTheme() {
     update({ theme: themes[(themes.indexOf(theme) + 1) % themes.length].name })
@@ -159,7 +166,7 @@ export function App() {
     { title: 'Switch theme', keys: '', icon: theme.icon, run: cycleTheme },
     { title: 'Keyboard shortcuts', keys: '/', icon: Keyboard, run: () => show('shortcuts') },
     ...(active ? [
-      { title: active.engine === 'cron' ? active.action : session.options?.mode ?? active.action, keys: 'Enter', icon: ArrowRight, run },
+      { title: active.engine === 'crypto' ? 'Run current operation' : active.engine === 'cron' ? active.action : session.options?.mode ?? active.action, keys: 'Enter', icon: ArrowRight, run },
       { title: favorite ? 'Remove from favorites' : 'Add to favorites', keys: 'D', icon: Star, run: pin },
       { title: 'Reset workspace', keys: '', icon: RotateCcw, run: () => show('reset') },
     ] : []),
@@ -167,7 +174,8 @@ export function App() {
 
   const shortcut = useEffectEvent((event: KeyboardEvent) => {
     if (event.key === 'Escape' && !popup) { setDrawer(false); setFull('') }
-    if (event.isComposing || event.altKey || event.shiftKey || !(event.metaKey || event.ctrlKey)) return
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey || !(event.metaKey || event.ctrlKey)) return
+    if (document.querySelector('[role=dialog]') && !popup) return
     if (event.key.toLowerCase() === 'k') {
       event.preventDefault()
       show(popup === 'palette' ? null : 'palette')
@@ -182,16 +190,16 @@ export function App() {
     return () => window.removeEventListener('keydown', handle, true)
   }, [])
 
-  function row(id: string, title: string, Icon: LucideIcon, soon = false) {
-    return <button key={id} className="row" disabled={soon} title={title + (soon ? ' · Coming soon' : '')}
+  function row(id: string, title: string, Icon: LucideIcon) {
+    return <button key={id} className="row" title={title}
       aria-label={title} aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id)}>
-      <Icon /><span>{title}</span>{soon && query && <small>Soon</small>}
+      <Icon /><span>{title}</span>
     </button>
   }
-  function entry(item: Entry) { return row(item.id, item.title, item.icon, !findTool(item.id)) }
+  function entry(item: Entry) { return row(item.id, item.title, item.icon) }
   const matches = useMemo(() => search(query), [query])
   const navigation = useMemo(() => (
-      <nav onKeyDown={event => {
+      <nav aria-label="Tools" onKeyDown={event => {
         if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
         event.preventDefault()
         const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')]
@@ -202,17 +210,16 @@ export function App() {
         else buttons.at(next % buttons.length)?.focus()
       }}>
         {query && !slim ? <><h3>Search results</h3>{matches.map(entry)}
-          {!matches.length && <p>No tools found</p>}</> : <>
+          {!matches.length && <p role="status">No tools found. Try a name or keyword.</p>}</> : <>
           {row('home', 'Home', House)}
           {row('favorites', 'Favorites', Star)}
           {row('recent', 'Recent', Clock3)}
-          {categories.map(category => <div key={category}>
-            <h3>{category}</h3>{tools.filter(tool => tool.category === category).map(entry)}
+          {grouped.map(({ category, items }) => <div key={category}>
+            <h3>{category}</h3>{items.map(entry)}
           </div>)}
-          {!!upcoming.length && <h3>Coming soon</h3>}{upcoming.map(entry)}
         </>}
       </nav>
-  ), [page, query, slim, prefs.recent, matches])
+  ), [page, query, slim, matches])
   if (!loaded) return null
   const title = active?.title ?? ({ home: 'Home', favorites: 'Favorites', recent: 'Recent', settings: 'Settings' }[page])
   const close = () => show(null)
@@ -244,14 +251,14 @@ export function App() {
       <div className="brand"><span className="logo"><Terminal /></span><strong>DevToolbox</strong></div>
       {slim ? <IconButton label="Search tools" icon={Search} onClick={focusSearch} /> :
         <div className="search"><Search /><input ref={searchBox} placeholder="Search tools…" aria-label="Search tools"
-          value={query} onChange={event => setQuery(event.target.value)}
+          maxLength={120} value={query} onChange={event => setQuery(event.target.value)}
           onKeyDown={event => {
             if (event.key === 'Escape') setQuery('')
             if (event.key === 'ArrowDown') {
               event.preventDefault()
               document.querySelector<HTMLButtonElement>('nav button:enabled')?.focus()
             }
-            if (event.key === 'Enter' && matches[0] && findTool(matches[0].id)) navigate(matches[0].id)
+            if (!event.nativeEvent.isComposing && event.key === 'Enter' && query.trim() && matches[0]) navigate(matches[0].id)
           }} />
           {query ? <IconButton label="Clear search" icon={X} onClick={() => setQuery('')} /> : <kbd>{mod} P</kbd>}
         </div>}
@@ -295,15 +302,17 @@ export function App() {
           <Button onClick={() => show('reset')}><RotateCcw />Reset</Button>
           <IconButton label="Workspace settings" icon={Settings2} onClick={() => show('options')} />
         </div>
+        <WorkspaceBoundary key={page}>
         <Suspense fallback={<div className="empty" role="status">Opening workspace…</div>}>
         {active.engine === 'crypto' ? <CryptoWorkspace key={page + session.revision} tool={active}
           sample={!!session.request} notify={notify} prefs={prefs} setPrefs={update} narrow={narrow} full={full} setFull={setFull} /> :
         <Workspace key={page} tool={active} prefs={prefs} setPrefs={update} data={session}
           navigate={navigate} edit={edit} notify={notify} run={run} narrow={narrow} full={full} setFull={setFull} />}
         </Suspense>
+        </WorkspaceBoundary>
       </> : <div className="page">
         {page === 'home' ? <div className="home">
-          <h2>Developer tools</h2>
+          <h2>Developer tools <span className="catalog-count">{tools.length - 1}</span></h2>
           <div className="tool-grid">{tools.filter(tool => tool.modes).map(tool =>
             <button className={'tile ' + tool.id} key={tool.id} onClick={() => navigate(tool.id)}>
               <tool.icon /><strong>{tool.title}</strong><ArrowRight /><p>{tool.description}</p>

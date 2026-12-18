@@ -36,6 +36,7 @@ export function Settings({ prefs, update, toggleGlobal, busy }: {
     {!desktop && <p>Global shortcuts are available in the desktop app.</p>}
     <h2>Privacy</h2>
     <p>Preferences, favorites and recent tool names stay on this device. Editor text is discarded when you close the app.</p>
-    <button className="text-link" onClick={() => update({ recent: [] })}>Clear recent tools</button>
+    {desktop && <p>Local diagnostics record times and error categories only, up to 32 KiB. No reports are sent.</p>}
+    <button disabled={!prefs.recent.length} className="text-link" onClick={() => update({ recent: [] })}>Clear recent tools</button>
   </div>
 }

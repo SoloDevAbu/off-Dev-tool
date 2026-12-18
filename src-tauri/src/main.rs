@@ -3,6 +3,7 @@
 mod bench;
 mod checksum;
 mod crypto;
+mod storage;
 
 #[cfg(feature = "native-smoke")]
 #[tauri::command]
@@ -61,6 +62,10 @@ async fn export_text(
         // Confirm byte-exact IPC without opening an unattended save dialog.
         return Ok(bytes.as_slice() == [0, 127, 128, 255]);
     }
+    // Worker output is capped at 16 Mi UTF-16 units. Allow UTF-8 expansion.
+    if bytes.len() > 64 * 1024 * 1024 || (filename == "secret-key.txt" && bytes.len() > 1024) {
+        return Err("Export too large".into());
+    }
     let filename = filename.to_owned();
     let secret = filename == "secret-key.txt";
     let bytes = zeroize::Zeroizing::new(bytes.to_owned());
@@ -73,17 +78,12 @@ async fn export_text(
         else {
             return Ok(false);
         };
-        let path = file.into_path().map_err(|err| err.to_string())?;
-        if secret {
-            use std::io::Write;
-            let error = "Choose a new, writable key file.";
-            let mut stage =
-                tempfile::NamedTempFile::new_in(path.parent().ok_or(error)?).map_err(|_| error)?;
-            stage.write_all(&bytes).map_err(|_| error)?;
-            stage.persist_noclobber(path).map_err(|_| error)?;
-        } else {
-            std::fs::write(path, &*bytes).map_err(|err| err.to_string())?;
-        }
+        let path = file
+            .into_path()
+            .map_err(|_| "Invalid destination".to_string())?;
+        storage::save(&path, &bytes, secret).map_err(|_| {
+            "Export failed. Check disk space, permissions and destination.".to_string()
+        })?;
         Ok(true)
     })
     .await
@@ -96,13 +96,20 @@ fn app_context() -> tauri::Context<tauri::Wry> {
 
 fn main() {
     let builder = tauri::Builder::default()
-        .plugin(tauri_plugin_store::Builder::new().build())
+        .setup(|_app| {
+            #[cfg(not(debug_assertions))]
+            storage::redact_panics(_app.handle());
+            Ok(())
+        })
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init());
 
     #[cfg(not(feature = "native-smoke"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
+        storage::load_preferences,
+        storage::save_preferences,
+        storage::diagnostic,
         export_text,
         crypto::crypto_action,
         crypto::cancel_crypto,
@@ -117,6 +124,9 @@ fn main() {
             bench::measure,
             interface_verified,
             smoke_timeout,
+            storage::load_preferences,
+            storage::save_preferences,
+            storage::diagnostic,
             export_text,
             crypto::crypto_action,
             crypto::cancel_crypto,

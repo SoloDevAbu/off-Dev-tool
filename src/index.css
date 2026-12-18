@@ -17,7 +17,7 @@
   --mint: #65d6bb;
   --orange: #f3b888;
   --blue: #78bfff;
-  --button: #8055eb;
+  --button: #7246d6;
   --key: #24262f;
   font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   background: var(--bg);
@@ -81,12 +81,11 @@ nav { overflow-y: auto; scrollbar-width: thin; padding-bottom: 12px; }
 nav h3 { font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: 1.3px; color: var(--muted); margin: 27px 10px 10px; }
 .row { width: 100%; border-radius: 6px; padding: 0 11px; gap: 12px; height: 39px; color: var(--secondary); font-size: 13.5px; text-align: left; margin-bottom: 2px; }
 .row svg { width: 18px; height: 18px; color: var(--muted); }
-.row small { margin-left: auto; color: var(--muted); font-size: 10px; border: 1px solid var(--line); padding: 0 5px; border-radius: 4px; }
 .row:disabled { color: var(--muted); }
 .row[aria-current], .row[data-active=true], .row[aria-current] svg { color: var(--accent); background: var(--selection); font-weight: 550; }
 .bottom { padding: 10px 0; border-top: 1px solid var(--line); }
 .slim aside { width: 62px; align-items: center; padding: 0 9px; }
-.slim .brand strong, .slim .row span, .slim .row small { display: none; }
+.slim .brand strong, .slim .row span { display: none; }
 .slim .row { justify-content: center; width: 41px; }
 .slim nav h3 { height: 1px; background: var(--line); font-size: 0; margin: 15px 4px; }
 header { padding: 0 21px; gap: 10px; border-bottom: 1px solid var(--line); background: var(--sidebar); }
@@ -331,4 +330,22 @@ nav .row:has(span) { height: auto; min-height: 34px; padding-block: 4px; }
 .cancel { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+
+.catalog-count { margin-left: 9px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.search:focus-within, .editor:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
+input:focus-visible:not([type=checkbox], .search input), textarea:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: -2px;
+}
+.results .row, .collection .row { min-height: 39px; height: auto; padding-block: 7px; line-height: 1.35; }
+.results .row[data-active=true] svg { color: currentColor; }
+.results .row[data-active=true] { box-shadow: inset 3px 0 var(--accent); }
+.results { scroll-padding: 6px; overscroll-behavior: contain; }
+.notice { width: max-content; max-width: min(90vw, 560px); overflow-wrap: anywhere; }
+nav p[role=status] { padding: 8px 12px; font-size: 13px; color: var(--muted); }
+.panel-head h2, .panel-foot span { min-width: 0; }
+.empty { overflow-y: auto; justify-content: safe center; }
+.settings .text-link:disabled { color: var(--muted); }
+@media (min-height: 561px) {
+  .panels.stacked:not(.full) { grid-template-rows: clamp(126px, calc(var(--split) - 10px), 100% - 146px) 20px minmax(0,1fr); }
 }

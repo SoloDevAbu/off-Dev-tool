@@ -1,6 +1,5 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { LazyStore } from '@tauri-apps/plugin-store'
 import { register, unregister } from '@tauri-apps/plugin-global-shortcut'
 import { readText, writeText, writeImage } from '@tauri-apps/plugin-clipboard-manager'
 import { findTool } from './registry'
@@ -14,31 +13,49 @@ export const defaults = {
   plain: [] as string[], sampleDismissed: false,
 }
 export type Preferences = typeof defaults
-const store = desktop ? new LazyStore('preferences.json', { autoSave: 400 }) : null
 const key = 'toolbox.preferences'
-export async function readPreferences(): Promise<Preferences> {
-  const raw = store ? await store.get(key) : JSON.parse(localStorage.getItem(key) ?? 'null')
+type EventCode = 'PreferencesRead' | 'PreferencesWrite' | 'Import' | 'Export' | 'Clipboard' | 'Worker' | 'Render'
+const last = new Map<EventCode, number>()
+export function diagnose(event: EventCode) {
+  if (!desktop || performance.now() - (last.get(event) ?? -Infinity) < 30_000) return
+  last.set(event, performance.now())
+  void invoke('diagnostic', { event }).catch(() => {})
+}
+
+function normalize(raw: unknown): Preferences {
   const prefs = { ...defaults }
-  if (!raw || typeof raw !== 'object') return prefs
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return prefs
   for (const [name, value] of Object.entries(defaults)) {
-    const saved = raw[name]
+    const saved = (raw as Record<string, unknown>)[name]
     if (Array.isArray(value)) {
-      if (Array.isArray(saved)) Object.assign(prefs, { [name]: saved.filter(id => findTool(id)) })
+      if (Array.isArray(saved)) {
+        const ids = new Set(saved.filter(id => typeof id === 'string' && findTool(id)))
+        Object.assign(prefs, { [name]: name === 'recent' ? [...ids].slice(0,8) : [...ids] })
+      }
     } else if (typeof saved === typeof value) Object.assign(prefs, { [name]: saved })
   }
   if (!['dark', 'light', 'system'].includes(prefs.theme)) prefs.theme = defaults.theme
   if (![12, 13, 14, 15, 16, 18].includes(prefs.fontSize)) prefs.fontSize = 14
-  prefs.ratio = Math.min(75, Math.max(25, prefs.ratio))
+  prefs.ratio = Number.isFinite(prefs.ratio) ? Math.min(75, Math.max(25, Math.round(prefs.ratio))) : defaults.ratio
   return prefs
 }
+export async function readPreferences(): Promise<Preferences> {
+  if (desktop) return normalize(await invoke('load_preferences'))
+  const value = localStorage.getItem(key)
+  if (value && value.length > 65536) throw new Error('Preferences too large')
+  return normalize(value && JSON.parse(value))
+}
 
+// Serialize commits and skip superseded snapshots while the disk is busy.
 let pending = Promise.resolve()
-export function savePreferences(prefs: Preferences) {
+let latest = 0
+export function savePreferences(input: Preferences) {
+  const revision = ++latest
   pending = pending.catch(() => {}).then(async () => {
-    if (store) {
-      await store.set(key, prefs)
-      // The plugin coalesces rapid changes and flushes on application exit.
-    } else localStorage.setItem(key, JSON.stringify(prefs))
+    if (revision !== latest) return
+    const prefs = normalize(input)
+    if (desktop) await invoke('save_preferences', { prefs })
+    else localStorage.setItem(key, JSON.stringify(prefs))
   })
   return pending
 }

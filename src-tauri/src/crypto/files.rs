@@ -172,6 +172,7 @@ pub(super) fn process(
         }
         temp
     };
+    staged.as_file().sync_all().map_err(|_| IO)?;
     progress(100)?;
     staged.persist_noclobber(dest).map_err(|_| IO)?;
     Ok(Reply::new("File saved", String::new()))

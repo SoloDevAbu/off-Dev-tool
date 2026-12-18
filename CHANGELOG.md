@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1 — Release candidate
+
+- Restricted preference IPC to a fixed schema and path. Added staged writes, bounded local diagnostics, malformed preference recovery and workspace error handling.
+- Improved command and divider keyboard support, focus, compact layouts, worker cleanup, editor guards and credential clearing.
+- Added a CycloneDX inventory, bundled notices, Windows MSI, package lifecycle and checksum checks, and manual protected signing preparation. No release has been published.
+
 ## 1.5.0 — Pending approval
 
 - Added Password Hashing, AES Encryption, ChaCha20 Encryption, Key Derivation and Digital Signature to the offline desktop catalog. Added BLAKE3 to Hash Generator.

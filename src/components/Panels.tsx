@@ -10,6 +10,7 @@ export interface Layout {
   setPrefs: (change: Partial<Preferences>) => void
 }
 export function Panels({ prefs, setPrefs, narrow, full, left, right }: Omit<Layout,'setFull'> & { left: ReactNode, right: ReactNode }) {
+  const pending = useRef<number | undefined>(undefined)
   const [drag, setDrag] = useState<number>()
   const container = useRef<HTMLDivElement>(null)
   const stacked = narrow || prefs.stacked
@@ -22,6 +23,11 @@ export function Panels({ prefs, setPrefs, narrow, full, left, right }: Omit<Layo
       aria-valuemin={25} aria-valuemax={75} aria-valuenow={drag ?? ratio} tabIndex={0} className="divider"
       onDoubleClick={() => setPrefs({ ratio: 50 })}
       onKeyDown={event => {
+        if (event.key === 'Home' || event.key === 'End' || event.key === 'Enter') {
+          event.preventDefault()
+          setPrefs({ ratio: event.key === 'Home' ? 25 : event.key === 'End' ? 75 : 50 })
+          return
+        }
         if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
           event.preventDefault()
           setPrefs({ ratio: clamp(ratio + (['ArrowRight', 'ArrowDown'].includes(event.key) ? 5 : -5)) })
@@ -31,10 +37,11 @@ export function Panels({ prefs, setPrefs, narrow, full, left, right }: Omit<Layo
       onPointerMove={event => {
         if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
         const box = container.current!.getBoundingClientRect()
-        setDrag(clamp(100 * (stacked ? (event.clientY - box.top) / box.height : (event.clientX - box.left) / box.width)))
+        pending.current = clamp(100 * (stacked ? (event.clientY - box.top) / box.height : (event.clientX - box.left) / box.width))
+        setDrag(pending.current)
       }}
-      onPointerCancel={() => setDrag(undefined)}
-      onPointerUp={() => { if (drag) setPrefs({ ratio: drag }); setDrag(undefined) }}>
+      onPointerCancel={() => { pending.current = undefined; setDrag(undefined) }}
+      onPointerUp={() => { if (pending.current) setPrefs({ ratio: pending.current }); pending.current = undefined; setDrag(undefined) }}>
       <GripVertical />
     </div>}
     {right}

@@ -1,4 +1,6 @@
-# Offline Developer Toolbox 1.5.0
+# Offline Developer Toolbox 1.5.1
+
+Review the [production audit](PRODUCTION_READINESS.md), [release checklist](RELEASE_CHECKLIST.md) and [security limits](SECURITY.md) before distribution. The review packages are unsigned.
 
 A local desktop workspace for Windows x64 and Apple Silicon. Open a tool from Home, choose **Load sample** to try it with example data, or import your own input. The original text workspace remains available for unmodified text and Markdown.
 
@@ -92,7 +94,7 @@ JSON processing limits nesting to 256 levels, tokens to 500,000 and formatted te
 ## Using the workspace
 
 - Search tools and aliases from the sidebar. Star the workspace to pin it under Favorites. Recent lists the last eight opened tools.
-- Drag the divider or focus it and use the arrow keys. Double-click to center it. Expand either panel and press Escape to restore both. Narrow windows stack panels automatically.
+- Drag the divider or focus it and use the arrow keys. Double-click or press Enter to center it. Home and End select the minimum and maximum splits. Expand either panel and press Escape to restore both. Narrow windows stack panels automatically.
 - Choose dark, light or system appearance under Settings. Font size, wrapping, line numbers and layout are shared. Syntax mode is stored per tool.
 - Import and the Paste button replace the input. Standard keyboard paste inserts at the cursor. Text Workspace output is a snapshot until you send again. Reset clears both panels.
 
@@ -110,7 +112,7 @@ JSON processing limits nesting to 256 levels, tokens to 500,000 and formatted te
 
 ## Offline and privacy
 
-Tauri bundles the frontend, CodeMirror grammars and Lucide icons. Fonts come from the operating system. The app requires no account or internet service. Tauri Store writes preferences.json under the local app data directory. The browser preview uses local storage. Only UI choices and tool identifiers are persisted. Leaving a security panel clears its fields. Passwords, secret keys, JWTs, file contents and generated values stay in the active session. Use Reset to clear all workspace fields including secrets. Explicit exports and clipboard history can outlive the session. Editor contents and undo history live in memory. Explicit exports and clipboard copies are managed by the OS.
+Tauri bundles the frontend, CodeMirror grammars and Lucide icons. Fonts come from the operating system. The app requires no account or internet service. Two fixed Rust commands read and atomically replace preferences.json under the local app data directory. The previous store format remains readable. If the file is corrupt, the app uses temporary settings. Close it and move the original aside before resetting preferences. Local diagnostics.log is capped at 32 KiB and contains only timestamps and predefined error categories. The browser preview uses local storage. Only UI choices and tool identifiers are persisted. Leaving a security panel clears its fields. Passwords, secret keys, JWTs, file contents and generated values stay in the active session. Use Reset to clear all workspace fields including secrets. Explicit exports and clipboard history can outlive the session. Editor contents and undo history live in memory. Explicit exports and clipboard copies are managed by the OS.
 
 ## Development
 
@@ -147,7 +149,7 @@ Add a default export satisfying Tool in src/tools/NAME.tool.ts. Use a unique sta
 
 ## CI and distribution
 
-The Desktop workflow runs on pull requests, pushes to main and manual dispatch. Windows x64 uses NSIS with the offline WebView2 installer. Apple Silicon uses DMG. Build locally on the corresponding host with `pnpm tauri build --bundles nsis` or `pnpm tauri build --bundles dmg`. Find packages under src-tauri/target/release/bundle. Development installers are unsigned and unnotarized.
+The Desktop workflow runs on pull requests, pushes to main and manual dispatch. Windows x64 uses NSIS and MSI with the offline WebView2 installer. Apple Silicon uses DMG. Build locally on the corresponding host with `pnpm tauri build --bundles nsis,msi` or `pnpm tauri build --bundles dmg`. Find packages under src-tauri/target/release/bundle. Development installers are unsigned and unnotarized.
 
 ```sh
 gh run list -R SoloDevAbu/off-Dev-tool
@@ -155,11 +157,11 @@ gh run view RUN_ID -R SoloDevAbu/off-Dev-tool --log-failed
 gh run download RUN_ID -R SoloDevAbu/off-Dev-tool --dir test-results/ci
 ```
 
-Each runner uploads checks-TARGET and installer-TARGET. The job downloads the installer, compares it with the original and checks the executable header or DMG integrity. Provisioning and CI require network access.
+Each runner uploads checks-TARGET, performance-TARGET and installer-TARGET with SHA256SUMS. The job downloads the installer, compares it with the original and checks the executable header or DMG integrity. Provisioning and CI require network access.
 
 ## Third-party software
 
-[Third-party notices](THIRD_PARTY_NOTICES.txt) accompany desktop bundles. They group identical license texts with package versions and include source links for unmodified MPL components. Use the committed lockfiles. When dependencies change, review licenses and advisories, regenerate notices for production dependencies and check the bundle resources.
+[Third-party inventory](THIRD_PARTY_NOTICES.md), [full license texts](THIRD_PARTY_NOTICES.txt) and the [CycloneDX SBOM](SBOM.cdx.json) accompany desktop bundles. Run `python3 scripts/inventory.py` from a frozen install on Linux to regenerate the inventory and SBOM. This development command queries npm for optional packages absent on the audit host. Run `node scripts/check-npm.mjs` and `python3 -B -m unittest discover -s perf` to compare entries with both lockfiles. They group identical license texts with package versions and include source links for unmodified MPL components. Use the committed lockfiles. When dependencies change, review licenses and advisories, regenerate notices for production dependencies and check the bundle resources.
 
 ## Performance and responsiveness
 
