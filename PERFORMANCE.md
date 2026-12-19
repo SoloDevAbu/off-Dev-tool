@@ -130,3 +130,14 @@ The primary baseline is the [Phase 7 desktop run at 2680ce4](https://github.com/
 The previous Linux 30-minute WebKitGTK stress observation rose from 556.7 to 808.4 MiB across 321 cycles. Retain full-tree checks and compare endpoints and cycle counts. A shorter probe implicated WebKit content, without establishing a leak mechanism. Do not equate collected browser heap to native process memory.
 
 Category groups and CodeMirror language extensions are reused. Views, documents and workers remain isolated. Keep the browser checks for deferred assets, zero requests, cleanup, bounded inputs and real file digests. The new resize and simulated visibility cases run in tests/readiness.spec.ts. Failure-only diagnostics have no polling timer. The largest Windows installer must fit the existing Windows budget. Report MSI and NSIS separately in release evidence and compare NSIS with its predecessor. There is no earlier MSI baseline. No budget or stable flag changed.
+
+## Phase 9 · Licensing
+
+The [Phase 8 PR run](https://github.com/SoloDevAbu/off-Dev-tool/actions/runs/50271806287) at 53b2d0f has the same tree as merge 341d55c. Compare the same CI images. Keep actual measurements and warning deltas with the Phase 9 PR.
+
+| Host | First / warm ms | Idle / minimized CPU % | Idle MiB | Switch / search / type ms | Installer bytes |
+| --- | --- | --- | --- | --- | --- |
+| Windows 2022 x64 | 429 / 384 | 0 / 0 | 288.7 | 16 / 16 / 16 | 303,771,078 NSIS and 301,416,448 MSI |
+| macOS 15 ARM64 | 3403 / 2822 | 0.055 / unavailable | 158.65 | 23 / 18.5 / 17 | 5,514,677 DMG |
+
+The app loads preference and local license state concurrently. Native filesystem and signature checks run on the blocking pool. The frontend uses focus events and a one-shot deadline for the countdown and expiry. No service is launched at startup. The Home asset check excludes the license panel and recovery chunks. The native smoke test checks the trial panel and uses a separate disposable identity. The Rust test key_rotation_and_offline_verification_budget checks 100 successful verifications within one second in release and fifteen seconds in debug. Reproduce with `cargo test --release --manifest-path src-tauri/Cargo.toml --locked license::tests::key_rotation_and_offline_verification_budget -- --nocapture`. Keep all earlier budgets and sustained checks.

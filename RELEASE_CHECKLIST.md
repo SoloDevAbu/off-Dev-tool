@@ -1,4 +1,4 @@
-# Release checklist · 1.5.1
+# Release checklist · 1.6.0
 
 The current build is a review candidate. The pull request contains measurements and links for the exact tested head. Keep a copy of all evidence before Actions retention expires.
 
@@ -13,8 +13,14 @@ The current build is a review candidate. The pull request contains measurements 
 ## Package gate
 
 - [ ] Verify Desktop on Windows x64 and Apple Silicon. Download installer archives, compare SHA256SUMS against the trusted workflow log and verify signatures separately. On Windows use `Get-FileHash -Algorithm SHA256`. On Mac use `shasum -a 256 -c SHA256SUMS` and `hdiutil verify`.
-- [ ] Check clean install, cold launch, file dialogs, clipboard failure, forced termination, relaunch, preferences and removal on fresh profiles. Exercise upgrade from the prior public version, including MSI when one exists. Test without internet and with WebView2 absent. The current upgrade fixture is a digest-pinned 1.5.0 review build. Replace the fixture when it expires. Missing evidence blocks upgrade approval.
+- [ ] Check clean install, cold launch, file dialogs, clipboard failure, forced termination, relaunch, preferences and removal on fresh profiles. Exercise upgrade from the prior public version, including MSI when one exists. Test without internet and with WebView2 absent. The current upgrade fixture is a digest-pinned 1.5.1 review build. Replace the fixture when it expires. Missing evidence blocks upgrade approval.
 - [ ] Confirm Windows standard-user and managed installation and macOS Finder, quarantine and Gatekeeper behavior on real devices. Check error paths on read-only and full disks using disposable media. Keep the original input and output files intact.
+
+## Licensing gate
+
+- [ ] Follow PRODUCTION_CONFIGURATION.md. Review the public product, signing keys, origin and environment. Reject any development signer in commercial profiles. Confirm the service is entirely separate from the desktop distribution.
+- [ ] Exercise verified payment, rejected checkout, replay, refund, revocation, device transfer, grant restoration, trial expiry exports, signed offline import and key rotation against approved staging infrastructure. Check active licenses survive upgrade and clock changes. Recheck the same data with the service unavailable.
+- [ ] Obtain approval for merchant, price, taxes, license terms, privacy and support. Verify protected production settings and backups. The local mock does not clear this gate.
 
 ## Optional signing gate
 

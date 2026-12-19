@@ -1,4 +1,8 @@
-# Production readiness review · Offline Developer Toolbox 1.5.1
+# Production readiness · 1.6.0
+
+**Commercial release remains blocked.** This licensing review build trusts an intentionally public development identity. No production checkout, merchant onboarding, production deployment, signing or notarization has occurred. See PRODUCTION_CONFIGURATION.md and RELEASE_CHECKLIST.md. The Phase 9 PR contains the current performance comparison and test evidence.
+
+## Historical Phase 8 review · 1.5.1
 
 **Decision — Hold commercial distribution.** This patch keeps all 41 tools and Text Workspace. It does not introduce commerce, activation or new utilities. The Phase 8 pull request is the run-specific evidence record. Consult the exact head SHA and current checks before drawing a release conclusion.
 

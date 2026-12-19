@@ -85,6 +85,12 @@
       step = 'next'
     } else if (step === 'next' && !samples.length) {
       document.querySelector('[aria-label="Settings"]').click()
+      step = 'license'
+    } else if (step === 'license' && document.querySelector('.license-row')) {
+      document.querySelector('.license-row').click()
+      step = 'trial'
+    } else if (step === 'trial' && document.querySelector('.license-state')?.textContent.includes('days left')) {
+      document.querySelector('[role=dialog] [aria-label="Close"]').click()
       step = 'register'
     } else if (step === 'register' && shortcut && !shortcut.disabled) {
       if (!shortcut.checked) shortcut.click()

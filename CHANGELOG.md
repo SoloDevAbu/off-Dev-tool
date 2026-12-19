@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0 — Licensing review
+
+- Added a configurable 14-day trial, signed offline activations, lifetime and fixed-term grants, device management and expiry recovery.
+- Added a separate local checkout simulator, verified event processing, seat accounting and SQLite migrations. No real provider or payments.
+- Added license management in Settings, upgrade and performance checks, and deployment and recovery guides.
+
+
 ## 1.5.1 — Release candidate
 
 - Restricted preference IPC to a fixed schema and path. Added staged writes, bounded local diagnostics, malformed preference recovery and workspace error handling.

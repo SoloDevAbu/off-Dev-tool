@@ -1,4 +1,5 @@
-import { Monitor, Moon, Sun } from 'lucide-react'
+import {licenseLabel,type License} from '../license'
+import { ChevronRight, KeyRound, Monitor, Moon, Sun } from 'lucide-react'
 import { desktop, mod, type Preferences } from '../platform'
 import { Toggle } from './ui/common'
 
@@ -17,8 +18,8 @@ export function EditorOptions({ prefs, update }: {
   </>
 }
 
-export function Settings({ prefs, update, toggleGlobal, busy }: {
-  prefs: Preferences; update: (change: Partial<Preferences>) => void; toggleGlobal: () => void; busy: boolean
+export function Settings({ prefs, update, toggleGlobal, busy,license,manage }: {
+  license:License; manage:()=>void; prefs: Preferences; update: (change: Partial<Preferences>) => void; toggleGlobal: () => void; busy: boolean
 }) {
   return <div className="settings">
     <h2>Appearance</h2>
@@ -28,6 +29,10 @@ export function Settings({ prefs, update, toggleGlobal, busy }: {
           <Icon />{name}
         </button>)}
     </div>
+    <h2>License &amp; Subscription</h2>
+    <button className="license-row" onClick={manage}>
+      <KeyRound/><strong>{licenseLabel(license)}</strong><span>Manage license</span><ChevronRight/>
+    </button>
     <h2>Editor</h2>
     <EditorOptions prefs={prefs} update={update} />
     <h2>Shortcuts</h2>

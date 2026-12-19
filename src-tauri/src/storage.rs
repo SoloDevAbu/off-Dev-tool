@@ -14,11 +14,11 @@ use tauri::Manager;
 const KEY: &str = "toolbox.preferences";
 const LIMIT: u64 = 65536;
 const LOG_LIMIT: usize = 32768;
-const TOOLS: &[&str] = include!(concat!(env!("OUT_DIR"), "/tool_ids.rs"));
+pub(crate) const TOOLS: &[&str] = include!(concat!(env!("OUT_DIR"), "/tool_ids.rs"));
 static LOCK: Mutex<()> = Mutex::new(());
 static DIAGNOSTICS: Mutex<()> = Mutex::new(());
 
-fn directory(app: &tauri::AppHandle) -> io::Result<PathBuf> {
+pub(crate) fn directory(app: &tauri::AppHandle) -> io::Result<PathBuf> {
     let path = app.path().app_data_dir().map_err(io::Error::other)?;
     fs::create_dir_all(&path)?;
     Ok(path)
@@ -52,7 +52,7 @@ pub fn save(path: &Path, bytes: &[u8], exclusive: bool) -> io::Result<()> {
     stage(path, exclusive, |file| file.write_all(bytes))
 }
 
-fn bounded(path: &Path, max: u64) -> io::Result<Vec<u8>> {
+pub(crate) fn bounded(path: &Path, max: u64) -> io::Result<Vec<u8>> {
     let meta = path.symlink_metadata()?;
     if !meta.is_file() || meta.len() > max {
         return Err(io::ErrorKind::InvalidData.into());

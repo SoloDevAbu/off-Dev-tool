@@ -14,10 +14,14 @@ import { EditorOptions, Settings, themes } from './components/Settings'
 import { IconButton, Modal, Notice } from './components/ui/common'
 import { Button } from './components/ui/button'
 
+import {allowed, licenseLabel, useLicense} from './license'
+
+const LicensePanel=lazy(()=>import('./components/LicensePanel'))
+const Expired=lazy(()=>import('./components/Expired'))
 const CryptoWorkspace = lazy(() => import('./components/CryptoWorkspace'))
 const Workspace = lazy(() => import('./components/Workspace').then(m => ({ default: m.Workspace })))
 
-type Popup = 'palette' | 'shortcuts' | 'options' | 'reset' | null
+type Popup = 'license' | 'palette' | 'shortcuts' | 'options' | 'reset' | null
 const primary = 'editor'
 function toggleId(ids: string[], id: string) {
   return ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id]
@@ -35,6 +39,8 @@ function useMedia(query: string) {
 }
 
 export function App() {
+  const {license,apply,refresh}=useLicense()
+  const [openCrypto,keepCrypto]=useState('')
   const [prefs, set] = useState(defaults)
   const writable = useRef(true)
   const savedPrefs = useRef(defaults)
@@ -53,6 +59,10 @@ export function App() {
   const slim = compact ? !drawer : prefs.collapsed
   const narrow = useMedia('(max-width: 780px)')
   const active = findTool(page)
+  const blocked=!!license && (active ? !allowed(license,page) : page==='home' && !license.tools.length)
+  // Keep an already mounted private form available for explicit export until
+  // navigation. New native operations always pass the independent Rust gate.
+  const recovery=blocked && !(active?.engine==='crypto' && openCrypto===page)
   // The two cron views share the same draft and computed schedule.
   const sessionKey = active?.engine === 'cron' ? 'cron' : page
   const session = data[sessionKey] ?? emptySession
@@ -118,13 +128,14 @@ export function App() {
       delete next[sessionKey]
       return next
     })
+    if(page!==id) keepCrypto(license && allowed(license,id) && findTool(id)?.engine==='crypto' ? id : '')
     setPage(id)
     setDrawer(false)
     setQuery('')
     if (findTool(id) && prefs.recent[0] !== id) update({ recent: [id, ...prefs.recent.filter(item => item !== id)].slice(0, 8) })
   }
   function run() {
-    if (!active) return
+    if (!active || blocked) return
     setFull('')
     if (active.engine === 'crypto') return document.querySelector<HTMLButtonElement>('[data-crypto-run]')?.click()
     if (!active.run) { edit({ request: Math.max(0, session.request) + 1 }); return }
@@ -164,8 +175,9 @@ export function App() {
     { title: 'Favorites', keys: '', icon: Star, run: () => navigate('favorites') },
     { title: 'Recent tools', keys: '', icon: Clock3, run: () => navigate('recent') },
     { title: 'Switch theme', keys: '', icon: theme.icon, run: cycleTheme },
+    { title: 'License & Subscription', keys: '', icon: ShieldCheck, run: () => show('license') },
     { title: 'Keyboard shortcuts', keys: '/', icon: Keyboard, run: () => show('shortcuts') },
-    ...(active ? [
+    ...(active && !blocked ? [
       { title: active.engine === 'crypto' ? 'Run current operation' : active.engine === 'cron' ? active.action : session.options?.mode ?? active.action, keys: 'Enter', icon: ArrowRight, run },
       { title: favorite ? 'Remove from favorites' : 'Add to favorites', keys: 'D', icon: Star, run: pin },
       { title: 'Reset workspace', keys: '', icon: RotateCcw, run: () => show('reset') },
@@ -220,11 +232,14 @@ export function App() {
         </>}
       </nav>
   ), [page, query, slim, matches])
-  if (!loaded) return null
+  if (!loaded || !license) return null
   const title = active?.title ?? ({ home: 'Home', favorites: 'Favorites', recent: 'Recent', settings: 'Settings' }[page])
   const close = () => show(null)
   const ids = page === 'favorites' ? prefs.favorites : prefs.recent
   let modal: ReactNode
+  if (popup === 'license') modal = <Suspense fallback={<div className="notice" role="status">Opening license details…</div>}>
+    <LicensePanel license={license} initial="overview" apply={apply} refresh={refresh} close={close} />
+  </Suspense>
   if (popup === 'palette') modal = <Palette commands={actions} open={navigate} close={close} />
   if (popup === 'options') modal = <Modal title="Workspace settings" close={close}>
     <EditorOptions prefs={prefs} update={update} />
@@ -277,7 +292,10 @@ export function App() {
         </Button>
         <IconButton icon={theme.icon} label={'Switch theme · ' + prefs.theme} onClick={cycleTheme} />
       </header>
-      {active ? <>
+      {recovery ? <Suspense fallback={<div className="empty">Opening recovery…</div>}>
+        <Expired license={license} sessions={data} manage={()=>show('license')} notify={notify}/>
+      </Suspense> : active ? <>
+        {blocked && <div className="license-warning">Access ended. Save your results before leaving this tool.</div>}
         <div className="toolbar">
           <div className="layout">
             <IconButton label="Side by side" icon={Columns2} active={!prefs.stacked && !narrow} disabled={narrow}
@@ -319,7 +337,7 @@ export function App() {
             </button>)}</div>
           <h2>Workspace</h2>
           {tools.filter(tool => !tool.modes).map(entry)}
-        </div> : page === 'settings' ? <Settings prefs={prefs} update={update} toggleGlobal={toggleGlobal} busy={busy} /> :
+        </div> : page === 'settings' ? <Settings license={license} manage={()=>show('license')} prefs={prefs} update={update} toggleGlobal={toggleGlobal} busy={busy} /> :
           <div className="collection">{ids.map(id => {
             const tool = findTool(id)
             return tool && <button className="row" key={id} onClick={() => navigate(id)}>
@@ -332,6 +350,8 @@ export function App() {
           </div>}
       </div>}
       <footer><span><ShieldCheck />Offline</span><i />Local only<div className="grow" />
+        <Button className={license.state==='trial' && license.days<=3 || !license.tools.length?'license-warning':''}
+          title="License & Subscription" onClick={()=>show('license')}>{licenseLabel(license)}</Button><i />
         <Button onClick={() => show('shortcuts')}><Keyboard />Shortcuts</Button>
       </footer>
     </main>

@@ -1,4 +1,4 @@
-# Offline Developer Toolbox 1.5.1
+# Offline Developer Toolbox 1.6.0
 
 Review the [production audit](PRODUCTION_READINESS.md), [release checklist](RELEASE_CHECKLIST.md) and [security limits](SECURITY.md) before distribution. The review packages are unsigned.
 
@@ -110,9 +110,17 @@ JSON processing limits nesting to 256 levels, tokens to 500,000 and formatted te
 | Shortcut list | Ctrl+/ | ⌘/ |
 | Global palette, opt in while running | Ctrl+Shift+K | ⌘Shift+K |
 
+## Licensing review
+
+The desktop build starts an all-tools trial on first launch. Open **Settings → License & Subscription** or select the footer countdown. The provisional offer is a one-time lifetime purchase for two devices. No price or merchant is configured. These builds accept mock licenses only.
+
+Run `pnpm license:mock` in a separate terminal to open a local test checkout service. Use **Purchase license** and save the one-time mock purchase key. Submit that key and the installation ID through the portal. Paste the signed response into the app or import the downloaded file. Stop the mock service before running automated tests. No mock service is needed for normal tool use or offline verification.
+
+See [licensing and recovery](LICENSING.md), [payment integration](PAYMENT_INTEGRATION.md), [backend setup](BACKEND_SETUP.md) and [production controls](PRODUCTION_CONFIGURATION.md). The browser preview is a UI harness. Use the desktop build for real offline verification.
+
 ## Offline and privacy
 
-Tauri bundles the frontend, CodeMirror grammars and Lucide icons. Fonts come from the operating system. The app requires no account or internet service. Two fixed Rust commands read and atomically replace preferences.json under the local app data directory. The previous store format remains readable. If the file is corrupt, the app uses temporary settings. Close it and move the original aside before resetting preferences. Local diagnostics.log is capped at 32 KiB and contains only timestamps and predefined error categories. The browser preview uses local storage. Only UI choices and tool identifiers are persisted. Leaving a security panel clears its fields. Passwords, secret keys, JWTs, file contents and generated values stay in the active session. Use Reset to clear all workspace fields including secrets. Explicit exports and clipboard history can outlive the session. Editor contents and undo history live in memory. Explicit exports and clipboard copies are managed by the OS.
+Tauri bundles the frontend, CodeMirror grammars and Lucide icons. Fonts come from the operating system. Using tools during a trial or under a valid license requires no account or network. Only explicit purchase and seat management actions open the configured browser portal. Two fixed Rust commands read and atomically replace preferences.json under the local app data directory. The previous store format remains readable. If the file is corrupt, the app uses temporary settings. Close it and move the original aside before resetting preferences. Local diagnostics.log is capped at 32 KiB and contains only timestamps and predefined error categories. The browser preview uses local storage. The native app also keeps a separate random installation ID, public signed license claims and local trial times. Purchase keys are never needed by the app. Leaving a security panel clears its fields. Passwords, secret keys, JWTs, file contents and generated values stay in the active session. Use Reset to clear all workspace fields including secrets. Explicit exports and clipboard history can outlive the session. Editor contents and undo history live in memory. Explicit exports and clipboard copies are managed by the OS.
 
 ## Development
 
@@ -137,6 +145,7 @@ Run these sequentially because Vite recreates dist and Tauri embeds it.
 | --- | --- |
 | `pnpm test` | Frontend engines, precision, Unicode, errors, large values, registry and preferences |
 | `pnpm test:rust` | Locked Rust tests of the local window configuration and streamed digests, cryptographic vectors, rejection cases, streaming and cleanup |
+| `pnpm test:backend` | Local mock payments, signatures, device limits, restoration, revocation, migrations and HTTP protections |
 | `pnpm test:e2e` | Type check, production build, Chromium preview on port 4173, offline behavior, privacy, navigation, editor actions, files, preferences and screenshots |
 | `pnpm test:native` | Isolated smoke build, all 41 tools in the native webview and global shortcut registration cycle |
 | `pnpm tauri build --ci --no-bundle` | Optimized host executable |
