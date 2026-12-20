@@ -2,6 +2,10 @@
 
 **Commercial release remains blocked.** This licensing review build trusts an intentionally public development identity. No production checkout, merchant onboarding, production deployment, signing or notarization has occurred. See PRODUCTION_CONFIGURATION.md and RELEASE_CHECKLIST.md. The Phase 9 PR contains the current performance comparison and test evidence.
 
+## Phase 10.1 · Preparation only
+
+Main protection and release-signing are still administrator blockers. Current public development, null production identity pin and lack of verified private reviewer controls independently block signing. See the [automated production hold](RELEASE_CHECKLIST.md#automated-production-hold) and [transition plan](docs/WORKFLOW.md#transition-blockers). Readiness is evidence for a specific checkout and run, never permission to distribute.
+
 ## Historical Phase 8 review · 1.5.1
 
 **Decision — Hold commercial distribution.** This patch keeps all 41 tools and Text Workspace. It does not introduce commerce, activation or new utilities. The Phase 8 pull request is the run-specific evidence record. Consult the exact head SHA and current checks before drawing a release conclusion.

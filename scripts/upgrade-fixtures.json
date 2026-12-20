@@ -1,0 +1,17 @@
+{
+  "version": "1.5.1",
+  "source": "53b2d0fa097191266e1a06cb9920ad1f86ef430e",
+  "run": 50271806287,
+  "windows": {
+    "id": 17215213974,
+    "expires": "2027-03-18T10:01:20Z",
+    "archive": "1bf3d0734f02a61cd538aba50f551665bd62f0921cd85fb2338b09e855d3a62b",
+    "payload": "53495ae8f9eb703bd3501526f18e0eab88aab28e21d9f46bfad72a117618299d"
+  },
+  "macos": {
+    "id": 17217100964,
+    "expires": "2027-03-18T10:01:20Z",
+    "archive": "6e853306aa722a0eae9ced2687c42d236e7b0d5dd0872ed878df576894a8ae09",
+    "payload": "62dc8f2c64966e02e91c777068446ee567f1570f1e89971b1b68f949cb437aa5"
+  }
+}

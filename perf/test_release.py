@@ -2,10 +2,14 @@
 import importlib.util
 import json
 from pathlib import Path
+import sys
 import tempfile
 import tomllib
 import unittest
 from unittest.mock import Mock, patch
+
+
+sys.path.insert(0, str(Path("scripts").resolve()))
 
 
 class ReleaseTests(unittest.TestCase):
@@ -15,13 +19,32 @@ class ReleaseTests(unittest.TestCase):
         spec.loader.exec_module(verify)
         self.verify = verify
 
+    def test_download_manifest_requires_all_formats(self):
+        self.verify.windows = True
+        with tempfile.TemporaryDirectory() as tmp, patch('builtins.print'):
+            root = Path(tmp)
+            for name in ['app.exe', 'app.msi']:
+                (root / name).write_bytes(b'synthetic')
+            sums = root / 'SHA256SUMS'
+            checksum = self.verify.digest(root / 'app.exe')
+            lines = [checksum + '  ' + name for name in ['app.exe', 'app.msi']]
+            for invalid in ['', lines[0], lines[0] + '\n' + lines[0]]:
+                sums.write_text(invalid)
+                with self.assertRaises(ValueError):
+                    self.verify.verify_manifest(root)
+            sums.write_text('\n'.join(lines))
+            self.verify.verify_manifest(root)
+            (root / 'app.exe').write_bytes(b'changed')
+            with self.assertRaises(ValueError):
+                self.verify.verify_manifest(root)
+
     def test_upgrade_requires_pinned_archive(self):
         verify = self.verify
         verify.windows = False
         with tempfile.TemporaryDirectory() as tmp, patch.dict('os.environ', RUNNER_TEMP=tmp):
             root = Path(tmp)
             (root / 'phase8.zip').write_bytes(b'untrusted')
-            with self.assertRaisesRegex(AssertionError, 'Prior archive changed'):
+            with self.assertRaisesRegex(ValueError, 'Prior archive changed'):
                 verify.previous(root)
 
     def test_missing_fixture_blocks_success_after_clean_checks(self):

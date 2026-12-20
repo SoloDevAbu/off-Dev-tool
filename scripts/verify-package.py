@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import time
 import traceback
-import zipfile
+from fixtures import PINS, extract
 
 
 def run(*cmd):
@@ -24,11 +24,18 @@ def digest(path):
 
 
 def verify_manifest(folder):
+    expected_types = {'.exe', '.msi'} if windows else {'.dmg'}
+    names = {p.name for p in folder.iterdir() if p.name != 'SHA256SUMS'}
+    if len(names) != len(expected_types) or {Path(n).suffix for n in names} != expected_types:
+        raise ValueError('Missing or unexpected installer format')
     for line in (folder/'SHA256SUMS').read_text().splitlines():
         expected, name = line.split('  ', 1)
-        if Path(name).name != name or digest(folder/name) != expected:
+        if name not in names or digest(folder/name) != expected:
             raise ValueError('Package digest mismatch')
+        names.remove(name)
         print('::notice title=SHA-256::'+name+' '+expected)
+    if names:
+        raise ValueError('Incomplete package digest manifest')
 
 
 def previous(folder):
@@ -36,16 +43,7 @@ def previous(folder):
     if not archive.exists():
         print('::warning::Upgrade blocked. Prior build archive unavailable.')
         return None
-    # Pin the complete Actions zip, not an untrusted executable filename.
-    expected = ('1bf3d0734f02a61cd538aba50f551665bd62f0921cd85fb2338b09e855d3a62b' if windows
-                else '6e853306aa722a0eae9ced2687c42d236e7b0d5dd0872ed878df576894a8ae09')
-    assert digest(archive)==expected, 'Prior archive changed'
-    with zipfile.ZipFile(archive) as z:
-        member, = [n for n in z.namelist() if n.endswith('.exe' if windows else '.dmg')]
-        dest = folder/('previous.exe' if windows else 'previous.dmg')
-        with dest.open('wb') as out, z.open(member) as source:
-            shutil.copyfileobj(source,out)
-    return dest
+    return extract('windows' if windows else 'macos', archive, folder)
 
 
 def launch(exe):
@@ -167,7 +165,7 @@ def lifecycle(root):
         print('::notice::Signed review license survived installer replacement and verified offline')
         saved=json.loads(prefs.read_text())['toolbox.preferences']
         assert (saved['theme'],saved['favorites'],saved['ratio'])==('light',['json'],55)
-        print('::notice::Upgrade 1.5.1 verified with retained preferences')
+        print(f"::notice::Upgrade {PINS['version']} verified with retained preferences")
         uninstall(app)
         activation=prefs.with_name('license-development.json')
         if activation.exists():
