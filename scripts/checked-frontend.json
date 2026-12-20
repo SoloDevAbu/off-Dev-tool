@@ -1,0 +1,3 @@
+{
+  "build": { "beforeBuildCommand": "node scripts/frontend.mjs verify" }
+}
