@@ -8,5 +8,7 @@ export LD_LIBRARY_PATH="$TOOLBOX_SYS/lib/x86_64-linux-gnu"
 export LIBRARY_PATH="$LD_LIBRARY_PATH"
 export PKG_CONFIG_PATH="$LD_LIBRARY_PATH/pkgconfig:$TOOLBOX_SYS/share/pkgconfig"
 export WEBKIT_EXEC_PATH="$LD_LIBRARY_PATH/webkit2gtk-4.1"
-export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium
+if [[ -x /usr/bin/chromium ]]; then
+  export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium
+fi
 export CARGO_BUILD_JOBS=4
