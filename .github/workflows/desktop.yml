@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: '23 4 * * 1'
 
+# Every non-PR run has a unique group, including manual and sustained runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
   actions: read
@@ -38,48 +43,80 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Check documentation-only PR scope
+        id: scope
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          scope=$(bash scripts/desktop-scope.sh)
+          echo "mode=$scope" >> "$GITHUB_OUTPUT"
+          echo "Desktop validation mode: $scope" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: steps.scope.outputs.mode != 'docs'
         with:
           node-version: 24
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        if: steps.scope.outputs.mode != 'docs'
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        if: steps.scope.outputs.mode != 'docs'
         with:
           toolchain: stable
           components: clippy
       - name: Verify native host and install dependencies
+        if: steps.scope.outputs.mode != 'docs'
         run: |
           rustc -vV | grep -Fx 'host: ${{ matrix.target }}'
           pnpm install --frozen-lockfile
           node scripts/check-npm.mjs
           pnpm exec playwright install chromium
           mkdir -p test-results
+          echo "TOOLBOX_FRONTEND_PROOF=$RUNNER_TEMP/frontend-proof" >> "$GITHUB_ENV"
+          node --test scripts/frontend.test.mjs
+          bash scripts/desktop-scope.test.sh
       - name: Verify mock licensing and payment lifecycle
+        if: steps.scope.outputs.mode != 'docs'
         run: |
           node scripts/check-license.mjs development
           pnpm test:backend 2>&1 | tee test-results/backend.log
       - name: Frontend unit tests
+        if: steps.scope.outputs.mode != 'docs'
         run: pnpm exec vitest run --reporter=default --reporter=junit --outputFile.junit=test-results/frontend.xml
+      - name: Type check and build production frontend
+        if: steps.scope.outputs.mode != 'docs'
+        run: node scripts/frontend.mjs build
       - name: Production browser tests
-        run: pnpm test:e2e
+        if: steps.scope.outputs.mode != 'docs'
+        run: pnpm test:browser
       - name: Offline browser benchmark
+        if: steps.scope.outputs.mode != 'docs'
         run: node perf/browser.mjs 2>&1 | tee test-results/browser-perf.log
       - name: Rust tests
+        if: steps.scope.outputs.mode != 'docs'
         run: pnpm test:rust 2>&1 | tee test-results/rust.log
       - name: Rust Clippy
+        if: steps.scope.outputs.mode != 'docs'
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets --features native-smoke -- -D warnings
       - name: Native webview interaction
-        run: pnpm test:native 2>&1 | tee test-results/native.log
+        if: steps.scope.outputs.mode != 'docs'
+        run: |
+          pnpm tauri build --debug --ci --no-bundle --features native-smoke --config src-tauri/smoke.conf.json --config scripts/checked-frontend.json 2>&1 | tee test-results/debug.log
+          node scripts/native.mjs 2>&1 | tee test-results/native.log
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        if: steps.scope.outputs.mode != 'docs'
         with:
           python-version: '3.12'
       - name: Measure release WebView and process tree
+        if: steps.scope.outputs.mode != 'docs'
         run: |
           python -m pip install psutil==7.2.2
-          pnpm tauri build --ci --features native-smoke --config src-tauri/smoke.conf.json --no-bundle
+          pnpm tauri build --ci --features native-smoke --config src-tauri/smoke.conf.json --config scripts/checked-frontend.json --no-bundle
           python perf/native.py 2>&1 | tee test-results/native-perf.log
       - name: Package desktop app
-        run: pnpm tauri build --ci --bundles ${{ matrix.bundle }} 2>&1 | tee test-results/package.log
+        if: steps.scope.outputs.mode != 'docs'
+        run: pnpm tauri build --ci --config scripts/checked-frontend.json --bundles ${{ matrix.bundle }} 2>&1 | tee test-results/package.log
       - name: Record installer sizes and checksums
+        if: steps.scope.outputs.mode != 'docs'
         run: |
           mkdir -p packages
           largest=0
@@ -94,30 +131,28 @@ jobs:
           (cd packages && python -c "import hashlib,pathlib; [print(hashlib.file_digest(f.open('rb'), 'sha256').hexdigest(), f.name, sep='  ') for f in sorted(pathlib.Path('.').iterdir()) if f.suffix in ['.msi','.exe','.dmg']]" > SHA256SUMS)
           cp packages/SHA256SUMS test-results/
       - name: Check performance budgets
+        if: steps.scope.outputs.mode != 'docs'
         run: |
           python -B -m unittest discover -s perf
           python perf/check.py
-      - name: Show desktop errors in PR checks
-        if: failure()
-        run: |
-          for log in test-results/*.log; do
-            if [[ -f "$log" ]]; then
-              tail -n 35 "$log" | cut -c1-500 | while IFS= read -r line; do
-                printf '::error file=%s::%s\n' "$log" "$line"
-              done
-            fi
-          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: steps.scope.outputs.mode != 'docs'
+        id: installer
         with:
+          retention-days: ${{ (github.event_name == 'pull_request' || github.event_name == 'schedule') && 14 || 90 }}
           name: installer-${{ matrix.target }}
           path: packages/
           if-no-files-found: error
       - name: Download published installer for verification
+        if: steps.scope.outputs.mode != 'docs'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: installer-${{ matrix.target }}
+          artifact-ids: ${{ steps.installer.outputs.artifact-id }}
+          merge-multiple: true
+          digest-mismatch: error
           path: downloaded
       - name: Verify downloaded installer against build
+        if: steps.scope.outputs.mode != 'docs'
         run: |
           for installer in ${{ matrix.installer }}; do
             copy="downloaded/$(basename "$installer")"
@@ -130,25 +165,32 @@ jobs:
             fi
           done
       - name: Obtain pinned upgrade fixture while retained
+        if: steps.scope.outputs.mode != 'docs'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           id=17215213974
           if [[ "$RUNNER_OS" == macOS ]]; then id=17217100964; fi
+          node -e "if (Date.parse('2027-03-18T10:01:20Z') - Date.now() < 30*86400000) console.log('::warning::Rotate reviewed Phase 8 fixture pins before expiry on 2027-03-18')"
           if gh api "repos/${{ github.repository }}/actions/artifacts/$id/zip" > "$RUNNER_TEMP/fixture.part"; then
             mv "$RUNNER_TEMP/fixture.part" "$RUNNER_TEMP/phase8.zip"
           else
             echo "::warning::Previous installer unavailable. Upgrade verification blocked."
           fi
       - name: Verify installed production application
+        if: steps.scope.outputs.mode != 'docs'
         run: python scripts/verify-package.py 2>&1 | tee test-results/lifecycle.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
+        if: always() && steps.scope.outputs.mode != 'docs'
         with:
           name: checks-${{ matrix.target }}
-          path: test-results/
+          retention-days: ${{ job.status == 'failure' && 30 || 14 }}
+          path: |
+            test-results/
+            !test-results/performance/**
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
+        if: always() && steps.scope.outputs.mode != 'docs'
         with:
           name: performance-${{ matrix.target }}
+          retention-days: 90
           path: test-results/performance/

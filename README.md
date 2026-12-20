@@ -124,7 +124,7 @@ Tauri bundles the frontend, CodeMirror grammars and Lucide icons. Fonts come fro
 
 ## Development
 
-Install Node.js 24, pnpm 11.25.0 and stable Rust. Windows x64 needs MSVC C++ build tools, Windows SDK and WebView2. On Apple Silicon install Xcode Command Line Tools and ARM64 Rust. See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+Install Node.js 24.2 or newer in the 24 series, pnpm 11.25.0 and stable Rust. Windows x64 needs MSVC C++ build tools, Windows SDK and WebView2. On Apple Silicon install Xcode Command Line Tools and ARM64 Rust. See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ```sh
 npm install --global pnpm@11.25.0
@@ -139,7 +139,9 @@ On the Debian 13 x64 Codex Cloud image run `bash scripts/cloud-setup.sh` from th
 
 ## Verification
 
-Run these sequentially because Vite recreates dist and Tauri embeds it.
+In provisioned Cloud use `bash scripts/validate-cloud.sh` for the full local sequence. It builds once, checks frontend inputs and output before each isolated native build and stores short-lived detailed logs under test-results. Use `SOAK_SECONDS=1800` for sustained workloads. Run `pnpm audit` and review RustSec separately with network access. See the [development map](docs/DEVELOPMENT.md) and [workflow audit and private transition plan](docs/WORKFLOW.md).
+
+Run standalone commands sequentially because Vite recreates dist and Tauri embeds it. Start with the backend. Use `pnpm test:e2e` for a fresh standalone build. Its internal `pnpm test:browser` stage requires a just-built dist.
 
 | Command | Scope |
 | --- | --- |
@@ -150,7 +152,7 @@ Run these sequentially because Vite recreates dist and Tauri embeds it.
 | `pnpm test:native` | Isolated smoke build, all 41 tools in the native webview and global shortcut registration cycle |
 | `pnpm tauri build --ci --no-bundle` | Optimized host executable |
 
-The Playwright suite builds a Rust example and sends synthetic jobs over a local pipe. This test adapter is excluded from production. Native smoke tests exercise real Tauri commands. In Cloud run `bash scripts/cloud-native.sh pnpm test:native`. Playwright writes JUnit results and screenshots under test-results and retains traces for failed cases.
+The Playwright suite builds two Rust examples and sends synthetic jobs over a local pipe. This test adapter is excluded from production. Native smoke tests exercise real Tauri commands. In Cloud run `bash scripts/cloud-native.sh pnpm test:native`. Playwright writes JUnit results and screenshots under test-results and retains traces for failed cases.
 
 ## Extending the shell
 
@@ -158,7 +160,7 @@ Add a default export satisfying Tool in src/tools/NAME.tool.ts. Use a unique sta
 
 ## CI and distribution
 
-The Desktop workflow runs on pull requests, pushes to main and manual dispatch. Windows x64 uses NSIS and MSI with the offline WebView2 installer. Apple Silicon uses DMG. Build locally on the corresponding host with `pnpm tauri build --bundles nsis,msi` or `pnpm tauri build --bundles dmg`. Find packages under src-tauri/target/release/bundle. Development installers are unsigned and unnotarized.
+The Desktop workflow runs on pull requests, pushes to main, weekly schedules and manual dispatch. A narrow set of prose-only PRs runs documentation checks on both hosts. Main retains full verification. Weekly and manual runs add sustained benchmarks. Windows x64 uses NSIS and MSI with the offline WebView2 installer. Apple Silicon uses DMG. Build locally on the corresponding host with `pnpm tauri build --bundles nsis,msi` or `pnpm tauri build --bundles dmg`. Find packages under src-tauri/target/release/bundle. Development installers are unsigned and unnotarized.
 
 ```sh
 gh run list -R SoloDevAbu/off-Dev-tool
@@ -166,7 +168,7 @@ gh run view RUN_ID -R SoloDevAbu/off-Dev-tool --log-failed
 gh run download RUN_ID -R SoloDevAbu/off-Dev-tool --dir test-results/ci
 ```
 
-Each runner uploads checks-TARGET, performance-TARGET and installer-TARGET with SHA256SUMS. The job downloads the installer, compares it with the original and checks the executable header or DMG integrity. Provisioning and CI require network access.
+Each full job uploads checks-TARGET, performance-TARGET and installer-TARGET with SHA256SUMS. The job downloads the installer, compares it with the original and checks the executable header or DMG integrity. Provisioning and CI require network access.
 
 ## Third-party software
 

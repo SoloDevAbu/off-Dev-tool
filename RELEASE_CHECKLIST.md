@@ -13,7 +13,7 @@ The current build is a review candidate. The pull request contains measurements 
 ## Package gate
 
 - [ ] Verify Desktop on Windows x64 and Apple Silicon. Download installer archives, compare SHA256SUMS against the trusted workflow log and verify signatures separately. On Windows use `Get-FileHash -Algorithm SHA256`. On Mac use `shasum -a 256 -c SHA256SUMS` and `hdiutil verify`.
-- [ ] Check clean install, cold launch, file dialogs, clipboard failure, forced termination, relaunch, preferences and removal on fresh profiles. Exercise upgrade from the prior public version, including MSI when one exists. Test without internet and with WebView2 absent. The current upgrade fixture is a digest-pinned 1.5.1 review build. Replace the fixture when it expires. Missing evidence blocks upgrade approval.
+- [ ] Check clean install, cold launch, file dialogs, clipboard failure, forced termination, relaunch, preferences and removal on fresh profiles. Exercise upgrade from the prior public version, including MSI when one exists. Test without internet and with WebView2 absent. The current upgrade fixture is a digest-pinned 1.5.1 review build. Follow the [reviewed fixture rotation procedure](docs/WORKFLOW.md#upgrade-fixtures) before expiry. Missing evidence blocks upgrade approval.
 - [ ] Confirm Windows standard-user and managed installation and macOS Finder, quarantine and Gatekeeper behavior on real devices. Check error paths on read-only and full disks using disposable media. Keep the original input and output files intact.
 
 ## Licensing gate

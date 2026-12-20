@@ -191,6 +191,8 @@ def lifecycle(root):
         msi,=Path('downloaded').rglob('*.msi')
         verify_msi(msi, folder)
         print('::notice::MSI install, launch and uninstall passed')
+    if not old:
+        raise RuntimeError('Missing pinned installer. Upgrade verification required.')
 
 
 if __name__=='__main__':
