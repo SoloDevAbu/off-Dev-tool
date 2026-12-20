@@ -23,6 +23,8 @@ step() {
 }
 manifest=src-tauri/Cargo.toml
 step inventory node scripts/check-npm.mjs
+step reuse node --test scripts/frontend.test.mjs
+step scope bash scripts/desktop-scope.test.sh
 step licensing node scripts/check-license.mjs development
 step backend pnpm test:backend
 step frontend pnpm test

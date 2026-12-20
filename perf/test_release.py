@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import tomllib
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 
 class ReleaseTests(unittest.TestCase):
@@ -14,6 +14,34 @@ class ReleaseTests(unittest.TestCase):
         verify = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(verify)
         self.verify = verify
+
+    def test_upgrade_requires_pinned_archive(self):
+        verify = self.verify
+        verify.windows = False
+        with tempfile.TemporaryDirectory() as tmp, patch.dict('os.environ', RUNNER_TEMP=tmp):
+            root = Path(tmp)
+            (root / 'phase8.zip').write_bytes(b'untrusted')
+            with self.assertRaisesRegex(AssertionError, 'Prior archive changed'):
+                verify.previous(root)
+
+    def test_missing_fixture_blocks_success_after_clean_checks(self):
+        verify = self.verify
+        verify.windows = False
+        verify.previous = Mock(return_value=None)
+        verify.mac_install = Mock()
+        verify.check_installed = Mock()
+        verify.launch = Mock()
+        verify.uninstall = Mock()
+        with tempfile.TemporaryDirectory() as tmp, patch.object(Path, 'rglob', return_value=['app.dmg']):
+            verify.prefs = Path(tmp) / 'preferences.json'
+            def trial(*args):
+                verify.prefs.with_name('license-development.json').write_text(json.dumps({
+                    'version': 1, 'device': '0' * 32, 'grant': None, 'started': 1,
+                }))
+            verify.check_installed.side_effect = trial
+            with patch('builtins.print'), self.assertRaisesRegex(RuntimeError, 'Upgrade verification required'):
+                verify.lifecycle(Path(tmp))
+            verify.uninstall.assert_called_once()
 
     def test_mac_upgrade_then_clean_removal(self):
         verify = self.verify
