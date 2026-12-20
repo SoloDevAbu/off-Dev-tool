@@ -42,7 +42,7 @@ Read only the sections for affected domains. The rules in those sections apply w
 - Keep the catalog ID equal to the filename stem. Rust builds its preference allowlist from those names. Maintain the legacy preference envelope. Never grant arbitrary store paths to a webview. Preserve atomic replacement and error injection tests.
 - Only fixed diagnostic codes may cross IPC. Never attach exception messages, inputs, paths or stacks. Preserve release panic redaction and the 32 KiB cap.
 - Run the lock checks in README.md. Regenerate the inventory when either lockfile changes. Review license terms and source links before committing the generated files. Check installed notices, architecture, checksums and the absence of smoke code.
-- Keep signing manual and restricted to protected main with the release-signing environment. Require explicit human approval for distribution. Never pass secrets to pull requests. Replace the digest-pinned upgrade fixture with a trusted reviewed installer before expiry.
+- Keep signing manual and restricted to protected main with the release-signing environment. Require explicit human approval for distribution. Never pass secrets to pull requests. Follow the [fixture renewal](WORKFLOW.md#upgrade-fixtures) and [production hold](../RELEASE_CHECKLIST.md#automated-production-hold). Keep scripts/production-policy.json unconfigured until separate production authorization.
 
 ## Licensing
 

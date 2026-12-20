@@ -18,6 +18,10 @@ The example is intentionally unusable. Set mode to sandbox for staging. Use a de
 
 For key rotation, add a new public key under a new ID, distribute updated clients while retaining the old public key, then rotate issuance. Do not reuse IDs. Removing an old key in an upgrade invalidates grants verified by that key. Plan reissuance and recovery before removal. Previously disconnected installations cannot learn about key compromise.
 
+## Production identity approval
+
+The protected environment must supply the exact UTF-8 JSON string in TOOLBOX_LICENSE_PUBLIC. Hash that public string, without reformatting or adding a newline, with SHA-256 and review its lowercase hex digest in scripts/production-policy.json. The current null pin is a hard stop. Confirm ownership, key custody, valid Ed25519 public keys, separate environments and a working portal independently. No automatic trust on first use. Rotate via explicit review and test existing grants. Never place private material in this file. See the [production hold](RELEASE_CHECKLIST.md#automated-production-hold).
+
 ## Private service requirements
 
 - Select the provider and approved offer, price, currency and supported countries. Provision distinct sandbox and production merchant IDs, API credentials, webhook verification materials and event endpoints. Use the vendor SDK and independently match purchased items.

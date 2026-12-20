@@ -158,6 +158,10 @@ The Playwright suite builds two Rust examples and sends synthetic jobs over a lo
 
 Add a default export satisfying Tool in src/tools/NAME.tool.ts. Use a unique stable ID, category, title, icon, keywords, action label and sample. Define a synchronous run function for simple text passthrough, or supply modes and dispatch in src/engine/worker.ts for worker operations. Throw a user-facing Error for validation failures. The registry discovers modules at build time. The shared shell provides navigation, temporary sessions, editors, file and clipboard actions, keyboard commands and notifications. See src/tools/editor.tool.ts for the identity example. Remove the corresponding upcoming entry in src/registry.ts when shipping a planned category.
 
+## Release readiness
+
+Use Python 3.12 from the provisioned checkout. Run `python3 -B scripts/release.py development` for local inputs and policy checks, then the full validation sequence for behavioral evidence. The combined Cloud script already includes the development gate. After both Desktop jobs complete, run `python3 -B scripts/release.py evidence --run RUN_ID` at the tested HEAD. Use a numeric ID and authenticated GitHub CLI with read access to checks and artifacts. This checks job and archive metadata and recorded runner verification. See the [release checklist](RELEASE_CHECKLIST.md) for protected-only steps, and [workflow operations](docs/WORKFLOW.md) for fixture rotation, local usage estimates and private transition requirements. No real signing or distribution is enabled.
+
 ## CI and distribution
 
 The Desktop workflow runs on pull requests, pushes to main, weekly schedules and manual dispatch. A narrow set of prose-only PRs runs documentation checks on both hosts. Main retains full verification. Weekly and manual runs add sustained benchmarks. Windows x64 uses NSIS and MSI with the offline WebView2 installer. Apple Silicon uses DMG. Build locally on the corresponding host with `pnpm tauri build --bundles nsis,msi` or `pnpm tauri build --bundles dmg`. Find packages under src-tauri/target/release/bundle. Development installers are unsigned and unnotarized.
