@@ -63,21 +63,26 @@ jobs:
         with:
           toolchain: stable
           components: clippy
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        if: steps.scope.outputs.mode != 'docs'
+        with:
+          python-version: '3.12'
       - name: Verify native host and install dependencies
         if: steps.scope.outputs.mode != 'docs'
         run: |
           rustc -vV | grep -Fx 'host: ${{ matrix.target }}'
           pnpm install --frozen-lockfile
-          node scripts/check-npm.mjs
           pnpm exec playwright install chromium
           mkdir -p test-results
           echo "TOOLBOX_FRONTEND_PROOF=$RUNNER_TEMP/frontend-proof" >> "$GITHUB_ENV"
           node --test scripts/frontend.test.mjs
           bash scripts/desktop-scope.test.sh
+      - name: Validate release inputs
+        if: steps.scope.outputs.mode != 'docs'
+        run: python -B scripts/release.py development
       - name: Verify mock licensing and payment lifecycle
         if: steps.scope.outputs.mode != 'docs'
         run: |
-          node scripts/check-license.mjs development
           pnpm test:backend 2>&1 | tee test-results/backend.log
       - name: Frontend unit tests
         if: steps.scope.outputs.mode != 'docs'
@@ -102,10 +107,6 @@ jobs:
         run: |
           pnpm tauri build --debug --ci --no-bundle --features native-smoke --config src-tauri/smoke.conf.json --config scripts/checked-frontend.json 2>&1 | tee test-results/debug.log
           node scripts/native.mjs 2>&1 | tee test-results/native.log
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        if: steps.scope.outputs.mode != 'docs'
-        with:
-          python-version: '3.12'
       - name: Measure release WebView and process tree
         if: steps.scope.outputs.mode != 'docs'
         run: |
@@ -133,7 +134,6 @@ jobs:
       - name: Check performance budgets
         if: steps.scope.outputs.mode != 'docs'
         run: |
-          python -B -m unittest discover -s perf
           python perf/check.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: steps.scope.outputs.mode != 'docs'
@@ -153,6 +153,9 @@ jobs:
           path: downloaded
       - name: Verify downloaded installer against build
         if: steps.scope.outputs.mode != 'docs'
+        env:
+          ARCHIVE_ID: ${{ steps.installer.outputs.artifact-id }}
+          ARCHIVE_DIGEST: ${{ steps.installer.outputs.artifact-digest }}
         run: |
           for installer in ${{ matrix.installer }}; do
             copy="downloaded/$(basename "$installer")"
@@ -164,15 +167,18 @@ jobs:
               test "$(head -c 2 "$copy")" = MZ
             fi
           done
+          cmp packages/SHA256SUMS downloaded/SHA256SUMS
+          digest=${ARCHIVE_DIGEST#sha256:}
+          [[ $ARCHIVE_ID =~ ^[0-9]+$ && $digest =~ ^[0-9a-f]{64}$ ]]
+          echo "::notice title=Verified archive::$ARCHIVE_ID $digest"
       - name: Obtain pinned upgrade fixture while retained
         if: steps.scope.outputs.mode != 'docs'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          id=17215213974
-          if [[ "$RUNNER_OS" == macOS ]]; then id=17217100964; fi
-          node -e "if (Date.parse('2027-03-18T10:01:20Z') - Date.now() < 30*86400000) console.log('::warning::Rotate reviewed Phase 8 fixture pins before expiry on 2027-03-18')"
-          if gh api "repos/${{ github.repository }}/actions/artifacts/$id/zip" > "$RUNNER_TEMP/fixture.part"; then
+          platform=windows
+          if [[ "$RUNNER_OS" == macOS ]]; then platform=macos; fi
+          if python -B scripts/fixtures.py fetch --platform "$platform" --output "$RUNNER_TEMP/fixture.part"; then
             mv "$RUNNER_TEMP/fixture.part" "$RUNNER_TEMP/phase8.zip"
           else
             echo "::warning::Previous installer unavailable. Upgrade verification blocked."

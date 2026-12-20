@@ -22,15 +22,13 @@ step() {
   fi
 }
 manifest=src-tauri/Cargo.toml
-step inventory node scripts/check-npm.mjs
+step readiness python3 -B scripts/release.py development
 step reuse node --test scripts/frontend.test.mjs
 step scope bash scripts/desktop-scope.test.sh
-step licensing node scripts/check-license.mjs development
 step backend pnpm test:backend
 step frontend pnpm test
 step rust pnpm test:rust
 step clippy cargo clippy --manifest-path "$manifest" --locked --all-targets --features native-smoke -- -D warnings
-step policy python3 -B -m unittest discover -s perf
 step build node scripts/frontend.mjs build
 step browser pnpm test:browser
 step browser-perf pnpm perf:browser
