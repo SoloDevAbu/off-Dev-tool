@@ -1,0 +1,36 @@
+name: Renew upgrade fixtures
+on: workflow_dispatch
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  renew:
+    if: github.ref == 'refs/heads/main' && github.repository == 'SoloDevAbu/off-Dev-tool'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - platform: windows
+            target: x86_64-pc-windows-msvc
+          - platform: macos
+            target: aarch64-apple-darwin
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Extract only the digest-pinned upgrade payload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/fixtures.py renew --platform ${{ matrix.platform }} --output prior.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: installer-${{ matrix.target }}
+          path: renewed/
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0
